@@ -4,9 +4,9 @@
 #
 #    pip-compile --allow-unsafe --generate-hashes --output-file=requirements.txt --strip-extras requirements.in
 #
-acme==5.12.0 \
-    --hash=sha256:23aad737522ab124a94d82a6ccca9fff0e35ef448e2ca1841e684c792d1bfb69 \
-    --hash=sha256:e4270f5c0b9d1999ccac9ea8eda5b183cd29ac9832daaf3edf37765187644b50
+acme==5.12.1 \
+    --hash=sha256:d237d423c546f3de27c39e6d7aa941fd26c3ad58f5cd4d93c03c0d9bff05a924 \
+    --hash=sha256:e1076bda0abdc25631d900306f72f128bd020875b90b2e9b8cacabc0d149e1f0
     # via -r requirements.in
 amqp==5.4.2 \
     --hash=sha256:9362660c4a31150cf18e78cae2ce8aa1e929fc6c6739e69f6dd5dbea9c3edc82 \

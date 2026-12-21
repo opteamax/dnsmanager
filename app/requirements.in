@@ -33,7 +33,7 @@ django-auth-ldap>=5.1     # LDAP / Active Directory
 python3-saml>=1.16        # SAML 2.0
 
 # ── TLS ──────────────────────────────────────────────────────────────────────
-acme>=3.0                 # the ACME protocol client certbot is built on
+acme>=5.12.1                 # the ACME protocol client certbot is built on
 josepy>=1.14              # JWS/JWK handling for ACME account keys
 
 # ── Misc ─────────────────────────────────────────────────────────────────────
