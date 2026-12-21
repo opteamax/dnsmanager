@@ -4,7 +4,7 @@
 #
 #   pip install --require-hashes -r requirements.txt
 #   pip install -r requirements-dev.txt
-ruff>=0.8
+ruff>=0.17.8
 pytest>=8.3
 pytest-django>=4.9
 responses>=0.25           # HTTP mocking for the pdns/NetBox clients
