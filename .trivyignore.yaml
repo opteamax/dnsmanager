@@ -1,0 +1,6 @@
+# Accepted findings for the image scan in .github/workflows/image.yml.
+#
+# Every entry names the exact package version (purl), says why the finding
+# does not apply, and expires — so a newer version, or a forgotten entry,
+# shows up in the scan again. Nothing is accepted at the first release.
+vulnerabilities: []

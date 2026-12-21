@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "API tokens" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "API tokens" %}</h1>
+    <p class="muted small">{% translate "A token acts as you — it can reach exactly the zones you can, and nothing more." %}</p>
+  </div>
+</div>
+
+{% if issued_token %}
+<div class="message success">
+  <p>{% translate "Copy this token now — it is not shown again." %}</p>
+  <p class="mono" style="word-break: break-all;">{{ issued_token }}</p>
+</div>
+{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "New token" %}</h2>
+    <form method="post">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=form.name %}
+      {% include "ui/partials/field.html" with field=form.expires_at %}
+      <div class="field checkbox">{{ form.read_only }}{{ form.read_only.label_tag }}</div>
+      <p class="help">{% translate "A read-only token can list zones and records but change nothing." %}</p>
+      <button class="btn" type="submit">{% translate "Create token" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Active tokens" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% translate "Name" %}</th><th>{% translate "Last used" %}</th><th></th></tr></thead>
+        <tbody>
+          {% for token in tokens %}
+          <tr>
+            <td>{{ token.name }}<div class="small muted mono">{{ token.prefix }}…{% if token.read_only %} · {% translate "read only" %}{% endif %}</div></td>
+            <td class="small">{{ token.last_used_at|default:"—" }}</td>
+            <td class="actions">
+              <form method="post" action="{% url 'accounts:revoke_api_token' token.pk %}">{% csrf_token %}
+                <button class="btn small danger" type="submit">{% translate "Revoke" %}</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% translate "No tokens." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

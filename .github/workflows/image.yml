@@ -1,0 +1,210 @@
+---
+# Build, scan and publish the dnsmanager image.
+#
+#   push to main             build, scan, publish  :latest + :<YYYYMMDD>-<sha>
+#   tag vX.Y.Z               build, scan, publish  :X.Y.Z  + :latest
+#   Monday 03:00 UTC         rebuild with the latest Debian packages, scan, publish
+#   daily 05:00 UTC          scan the published :latest against the latest advisories
+#   workflow_dispatch        build, scan, publish
+#
+# The image is only published when the scan finds no fixable HIGH/CRITICAL
+# vulnerability that is not accepted in .trivyignore.yaml.
+#
+# A failed run is the notification. GitHub mails failed runs to the person who
+# pushed the commit, and failed *scheduled* runs to the user who last changed
+# the cron lines below — keep those lines committed by the repository owner,
+# and "Actions → Notifications: failed workflows only / email" switched on in
+# that account's notification settings.
+#
+# Scheduled runs only happen on the default branch, and GitHub switches them off
+# after 60 days without activity in a public repository. Merging Dependabot's
+# pull requests keeps them alive; "Actions → Image → Enable workflow" switches
+# them on again.
+name: Image
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*.*.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  schedule:
+    - cron: '0 3 * * 1'
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# GitHub keeps one waiting run per group and cancels the one before it. The daily
+# scan has a group of its own: it publishes nothing, and must neither push a
+# waiting build out of the queue nor be pushed out by one.
+concurrency:
+  group: image-${{ github.event.schedule == '0 5 * * *' && 'scan' || github.ref }}
+  cancel-in-progress: false
+
+# Named explicitly, bash runs with pipefail: a failed scan is not hidden by the
+# command its output is piped into.
+defaults:
+  run:
+    shell: bash
+
+env:
+  # By digest, like the actions below: a tag can be moved to other content.
+  # Dependabot updates the actions, but not this line.
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # HIGH/CRITICAL with a fix available fail the run; the rest is reported only.
+  TRIVY_GATE: --table-mode detailed --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1
+
+jobs:
+  test:
+    if: github.event_name != 'schedule' || github.event.schedule == '0 3 * * 1'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image name and tags
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          stamp=$(date -u +%Y%m%d)-$(git rev-parse --short=7 HEAD)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tags="${GITHUB_REF_NAME#v} latest"
+          else
+            tags="latest"
+          fi
+          {
+            echo "IMAGE=$image"
+            echo "STAMP=$stamp"
+            echo "TAGS=$tags"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the image
+        # --pull and no cache: the weekly rebuild exists to pick up the base
+        # image's and Debian's security fixes, which a cached layer would hide.
+        run: |
+          docker build --pull --no-cache \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            --label org.opencontainers.image.version="$STAMP" \
+            -t "$IMAGE:$STAMP" .
+
+      - name: Scan (report)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln --format sarif --output trivy.sarif "$IMAGE:$STAMP"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln --format table "$IMAGE:$STAMP" | tee trivy.txt
+
+      - name: Upload the scan to code scanning
+        if: always() && hashFiles('trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: image
+
+      - name: Scan (gate)
+        run: |
+          read -ra gate <<< "$TRIVY_GATE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln "${gate[@]}" "$IMAGE:$STAMP"
+
+      - name: Publish
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:$STAMP"
+          for tag in $TAGS; do
+            docker tag "$IMAGE:$STAMP" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          digest=$(docker image inspect "$IMAGE:$STAMP" --format '{{index .RepoDigests 0}}')
+          {
+            echo "### Published"
+            echo
+            echo "- \`$IMAGE:$STAMP\`"
+            for tag in $TAGS; do echo "- \`$IMAGE:$tag\`"; done
+            echo "- \`$digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy
+          path: trivy.*
+
+  scan:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 5 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Scan the published image (report)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln --format sarif --output trivy.sarif "$IMAGE:latest"
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln --format table "$IMAGE:latest" | tee trivy.txt
+
+      - name: Upload the scan to code scanning
+        if: always() && hashFiles('trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: image
+
+      - name: Scan the published image (gate)
+        run: |
+          read -ra gate <<< "$TRIVY_GATE"
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image --scanners vuln "${gate[@]}" "$IMAGE:latest"
+
+  # The other images docker-compose.yml runs (PostgreSQL, PowerDNS, Valkey,
+  # nginx). Their fixes come from upstream, so findings are reported and do not
+  # fail the run; one here means "bump the tag in docker-compose.yml". A scan
+  # that could not run does fail it.
+  stack:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 5 * * *'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Scan the stack's third-party images (report only)
+        run: |
+          {
+            echo "### Third-party images in docker-compose.yml"
+            echo
+            echo "Fixable HIGH/CRITICAL findings — fixed by moving to a newer tag upstream."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t images < <(sed -nE 's/^\s*image:\s*([^ #]+).*/\1/p' docker-compose.yml | sort -u)
+          [ "${#images[@]}" -gt 0 ] || { echo "::error::no images found in docker-compose.yml"; exit 1; }
+          failed=0
+          for image in "${images[@]}"; do
+            if count=$(docker run --rm "$TRIVY_IMAGE" image -q --scanners vuln --severity HIGH,CRITICAL \
+                         --ignore-unfixed --format json "$image" \
+                       | jq '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | unique | length'); then
+              echo "- \`$image\`: $count" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- \`$image\`: **scan failed**" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::could not scan $image"
+              failed=1
+            fi
+          done
+          exit "$failed"

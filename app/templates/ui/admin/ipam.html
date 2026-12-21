@@ -1,0 +1,87 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "IPAM synchronisation" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "IPAM synchronisation" %}</h1>
+    <p class="muted small">
+      {% if enabled %}{% translate "Bidirectional: PTR records and IPAM names follow each other, newest change wins." %}
+      {% else %}<span class="badge muted">{% translate "disabled" %}</span> {% translate "Set NETBOX_ENABLED to switch it on." %}{% endif %}
+    </p>
+  </div>
+</div>
+
+{% if conflicts %}
+<div class="card">
+  <h2>{% translate "Conflicts" %}</h2>
+  <p class="muted small">{% translate "Both sides changed between two synchronisations. The newer change won; the other is recorded here." %}</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% translate "Address" %}</th><th>{% translate "DNS" %}</th><th>{% translate "IPAM" %}</th><th>{% translate "What happened" %}</th><th></th></tr></thead>
+      <tbody>
+        {% for row in conflicts %}
+        <tr>
+          <td class="mono">{{ row.address }}</td>
+          <td class="mono small">{{ row.dns_name|default:"—" }}</td>
+          <td class="mono small">{{ row.ipam_name|default:"—" }}</td>
+          <td class="small">{{ row.conflict_detail }}</td>
+          <td class="actions">
+            {% url 'ui:ipam_conflict_seen' row.pk as seen_url %}
+            {% if seen_url %}
+            <form method="post" action="{{ seen_url }}" style="display:inline">
+              {% csrf_token %}<button class="btn small secondary" type="submit">{% translate "Seen" %}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if pending %}
+<div class="card">
+  <h2>{% translate "Not synchronised yet" %}</h2>
+  <p class="muted small">{% translate "These are tried again on every run." %}</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% translate "Address" %}</th><th>{% translate "DNS" %}</th><th>{% translate "IPAM" %}</th><th>{% translate "State" %}</th></tr></thead>
+      <tbody>
+        {% for row in pending %}
+        <tr>
+          <td class="mono">{{ row.address }}</td>
+          <td class="mono small">{{ row.dns_name|default:"—" }}</td>
+          <td class="mono small">{{ row.ipam_name|default:"—" }}</td>
+          <td class="small">{{ row.status_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>{% translate "Recently synchronised" %}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% translate "Address" %}</th><th>{% translate "Name" %}</th><th>{% translate "Last change from" %}</th><th>{% translate "When" %}</th><th>{% translate "Still to do" %}</th></tr></thead>
+      <tbody>
+        {% for row in recent %}
+        <tr>
+          <td class="mono">{{ row.address }}</td>
+          <td class="mono small">{{ row.dns_name|default:"—" }}</td>
+          <td class="small">{{ row.get_last_change_origin_display }}</td>
+          <td class="small muted">{{ row.last_synced_at|default:"—" }}</td>
+          <td class="small">{{ row.status_text|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty">{% translate "Nothing synchronised yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Audit log" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Audit log" %}</h1>
+    <p class="muted small">{% translate "Every change that left this application, and who made it." %}</p>
+  </div>
+</div>
+
+<form method="get" class="row" style="margin-bottom: var(--space-6);">
+  <input type="search" name="zone" value="{{ zone_filter }}" placeholder="{% translate 'Zone' %}" class="grow">
+  <select name="action">
+    <option value="">{% translate "All actions" %}</option>
+    {% for value, label in actions %}<option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn secondary" type="submit">{% translate "Filter" %}</button>
+</form>
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr><th>{% translate "When" %}</th><th>{% translate "Who" %}</th><th>{% translate "Action" %}</th>
+          <th>{% translate "Zone" %}</th><th>{% translate "Summary" %}</th></tr>
+    </thead>
+    <tbody>
+      {% for entry in page.object_list %}
+      <tr>
+        <td class="small nowrap">{{ entry.at }}</td>
+        <td class="small">{{ entry.actor_label }}<div class="muted">{{ entry.get_source_display }}</div></td>
+        <td>{{ entry.get_action_display }}{% if not entry.success %} <span class="badge danger">{% translate "failed" %}</span>{% endif %}</td>
+        <td class="mono small">{{ entry.zone|default:"—" }}</td>
+        <td>{{ entry.summary }}{% if entry.detail %}<div class="small muted">{% if entry.success or user.is_dns_admin %}{{ entry.detail|truncatechars:160 }}{% else %}{% translate "DNS administrators can see the reason." %}{% endif %}</div>{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "Nothing recorded yet." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "ui/partials/pagination.html" %}
+{% endblock %}

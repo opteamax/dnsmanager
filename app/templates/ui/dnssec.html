@@ -1,0 +1,217 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}DNSSEC — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>DNSSEC</h1>
+    <p class="muted small"><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></p>
+  </div>
+</div>
+
+{% if backend_error %}<div class="message error">{{ backend_error }}</div>{% endif %}
+
+{% if status.ds_mismatch %}
+<div class="message error">
+  {% translate "The DS record published by the parent zone does not match any current key. Validating resolvers will fail this zone — publish the DS shown below, or restore the previous key." %}
+</div>
+{% endif %}
+
+{% if not status.enabled %}
+<div class="card" style="max-width: 46rem;">
+  <h2>{% translate "This zone is not signed" %}</h2>
+  <p class="muted">{% translate "Signing lets resolvers detect forged answers. It takes two steps: sign here, then publish the DS record at your registrar. Nothing validates until the second step is done." %}</p>
+  {% if can_manage %}
+  <form method="post" action="{% url 'ui:dnssec_enable' zone.pk %}">
+    {% csrf_token %}
+    {% include "ui/partials/field.html" with field=form.algorithm %}
+    {% include "ui/partials/field.html" with field=form.key_style %}
+    <div class="field checkbox">{{ form.nsec3 }}{{ form.nsec3.label_tag }}</div>
+    <p class="help">{{ form.nsec3.help_text }}</p>
+    <div class="field-row">
+      {% include "ui/partials/field.html" with field=form.nsec3_iterations %}
+      {% include "ui/partials/field.html" with field=form.nsec3_salt %}
+    </div>
+    <button class="btn" type="submit">{% translate "Sign this zone" %}</button>
+  </form>
+  {% else %}
+    <p class="small muted">{% translate "You need 'manage zone' access to sign this zone." %}</p>
+  {% endif %}
+</div>
+
+{% else %}
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Delegation (DS records)" %}</h2>
+    <p class="muted small">{% translate "Give these to the registrar or parent-zone operator. Then record below that they are live." %}</p>
+    {% for ds in status.ds_records %}
+      <p class="mono small" style="word-break: break-all;">{{ ds }}</p>
+    {% empty %}
+      <p class="muted">{% translate "No DS records yet." %}</p>
+    {% endfor %}
+
+    {% if can_manage %}
+    <form method="post" action="{% url 'ui:dnssec_ds_confirm' zone.pk %}" style="margin-top: var(--space-6);">
+      {% csrf_token %}
+      <label>{% translate "Which DS records does the parent publish?" %}</label>
+      {% for ds in status.ds_choices %}
+        <div class="checkbox">
+          <input type="checkbox" name="ds" value="{{ ds }}" id="ds{{ forloop.counter }}"
+                 {% if ds in status.ds_published %}checked{% endif %}>
+          <label for="ds{{ forloop.counter }}" class="mono small">{{ ds|truncatechars:60 }}</label>
+        </div>
+      {% endfor %}
+      <div class="field" style="margin-top: var(--space-4);">
+        <label for="registrar">{% translate "Registrar" %}</label>
+        <input type="text" name="registrar" id="registrar" value="{{ status.registrar }}">
+      </div>
+      <button class="btn secondary" type="submit">{% translate "Record delegation state" %}</button>
+      {% if status.ds_confirmed_at %}
+        <p class="small muted">{% translate "Last confirmed" %} {{ status.ds_confirmed_at }}</p>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Keys" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% translate "Type" %}</th><th>{% translate "Algorithm" %}</th><th>{% translate "State" %}</th><th class="right"></th></tr></thead>
+        <tbody>
+          {% for key in status.keys %}
+          <tr>
+            <td>{{ key.type|upper }}</td>
+            <td class="small">{{ key.algorithm }}{% if key.bits %} / {{ key.bits }}{% endif %}</td>
+            <td>
+              {% if key.active %}<span class="badge ok">{% translate "signing" %}</span>{% endif %}
+              {% if key.published %}<span class="badge muted">{% translate "published" %}</span>{% endif %}
+            </td>
+            <td class="actions">
+              {% if can_manage %}
+              <form method="post" action="{% url 'ui:dnssec_key_action' zone.pk key.id %}" style="display:inline">
+                {% csrf_token %}
+                {% if key.active %}
+                  <button class="btn small secondary" name="action" value="deactivate">{% translate "Stop signing" %}</button>
+                {% elif key.takes_over and key.published %}
+                  <button class="btn small secondary" name="action" value="take_over"
+                          data-confirm="{% translate "This key will sign the zone alone at once. Continue only if it has been published for at least 24 hours." %}">{% translate "Start signing" %}</button>
+                {% else %}
+                  <button class="btn small secondary" name="action" value="activate">{% translate "Start signing" %}</button>
+                {% endif %}
+                <button class="btn small danger" name="action" value="delete"
+                        data-confirm="{% translate "Delete this key?" %}">{% translate "Delete" %}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top: var(--space-4);">
+      NSEC3: {% if status.nsec3param %}<span class="mono">{{ status.nsec3param }}</span>{% else %}{% translate "not used (NSEC)" %}{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{% translate "Key rollover" %}</h2>
+  {% if rollover %}
+    <p>{% translate "In progress" %}: {{ rollover.get_kind_display }} — {{ rollover.get_stage_display }}</p>
+    {% if next_step.action %}
+      <div class="card subtle">
+        <h3>{{ next_step.label }}</h3>
+        <p>{{ next_step.explanation }}</p>
+        {% if next_step.action == "ds_submitted" or next_step.action == "ds_confirmed" %}
+          {% for ds in status.rollover_ds %}<p class="mono small" style="word-break: break-all;">{{ ds }}</p>{% endfor %}
+        {% endif %}
+        {% if not can_manage %}
+        {% elif next_step.ready %}
+          <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="rollover_id" value="{{ rollover.pk }}">
+            <button class="btn" name="action" value="{{ next_step.action }}">{{ next_step.label }}</button>
+          </form>
+        {% else %}
+          <p class="muted small">
+            {% blocktranslate with hours=next_step.remaining_hours %}Wait another {{ hours }} hour(s) so caches can catch up.{% endblocktranslate %}
+          </p>
+          <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="rollover_id" value="{{ rollover.pk }}">
+            <input type="hidden" name="force" value="1">
+            <button class="btn secondary small" name="action" value="{{ next_step.action }}"
+                    data-confirm="{% translate "Only do this if you know the published TTLs are shorter. Continue?" %}">
+              {% translate "Continue anyway" %}
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if can_manage and status.rollover_back_step %}
+    <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}" style="margin-top: var(--space-4);">
+      {% csrf_token %}
+      <input type="hidden" name="rollover_id" value="{{ rollover.pk }}">
+      <p class="small muted">{{ status.rollover_back_step.explanation }}</p>
+      <button class="btn secondary small" name="action" value="{{ status.rollover_back_step.action }}">{{ status.rollover_back_step.label }}</button>
+    </form>
+    {% endif %}
+    {% if can_manage and status.rollover_can_cancel %}
+    <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}" style="margin-top: var(--space-4);">
+      {% csrf_token %}
+      <input type="hidden" name="rollover_id" value="{{ rollover.pk }}">
+      <button class="btn secondary small" name="action" value="cancel">{% translate "Cancel rollover" %}</button>
+    </form>
+    {% elif rollover.cancel_wait_hours %}
+    <p class="small muted">{% blocktranslate with hours=rollover.cancel_wait_hours %}The rollover can be cancelled in {{ hours }} hour(s), once caches have expired.{% endblocktranslate %}</p>
+    {% endif %}
+  {% elif can_manage %}
+    <p class="muted">{% translate "Rolling a key replaces it in stages, waiting between each so no resolver is left holding a signature it cannot verify." %}</p>
+    <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}" class="row">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="start">
+      <select name="kind" aria-label="{% translate "Key to replace" %}">
+        {% if "ksk" in status.rollover_kinds %}<option value="ksk">{% translate "Key signing key (needs a registrar change)" %}</option>{% endif %}
+        {% if "zsk" in status.rollover_kinds %}<option value="zsk">{% translate "Zone signing key (no registrar change)" %}</option>{% endif %}
+        {% if "csk" in status.rollover_kinds %}<option value="csk">{% translate "Combined key (needs a registrar change)" %}</option>{% endif %}
+      </select>
+      <button class="btn" type="submit">{% translate "Start rollover" %}</button>
+    </form>
+    {% if "algorithm" in status.rollover_kinds %}
+    <form method="post" action="{% url 'ui:dnssec_rollover' zone.pk %}" class="row" style="margin-top: var(--space-4);">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="start">
+      <input type="hidden" name="kind" value="algorithm">
+      <select name="algorithm" aria-label="{% translate "New algorithm" %}">
+        {% for value, label in form.fields.algorithm.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      <button class="btn secondary" type="submit">{% translate "Change algorithm" %}</button>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% if can_manage %}
+<div class="card">
+  <h2>{% translate "Turn DNSSEC off" %}</h2>
+  <p class="small muted">{% translate "Remove the DS at the registrar first and wait for it to expire from caches. Unsigning while a DS is published takes the zone off the internet for validating resolvers." %}</p>
+  {% if status.unsign_wait_hours %}
+  <p class="small muted">{% blocktranslate with hours=status.unsign_wait_hours %}The DS was recorded as removed, but resolvers may still hold it. The zone can be unsigned in {{ hours }} hour(s).{% endblocktranslate %}</p>
+  {% if user.is_dns_admin %}
+  <form method="post" action="{% url 'ui:dnssec_disable' zone.pk %}"
+        data-confirm="{% translate "Only do this if you know that the DS has expired everywhere. Otherwise the zone fails for validating resolvers. This is recorded in the audit log. Continue?" %}">
+    {% csrf_token %}<input type="hidden" name="force" value="1">
+    <button class="btn danger small" type="submit">{% translate "Unsign without waiting" %}</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <form method="post" action="{% url 'ui:dnssec_disable' zone.pk %}"
+        data-confirm="{% translate "Unsign this zone?" %}">
+    {% csrf_token %}<button class="btn danger" type="submit">{% translate "Unsign zone" %}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

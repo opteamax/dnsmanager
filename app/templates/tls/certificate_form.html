@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Certificate" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if certificate %}{{ certificate.name }}{% else %}{% translate "New certificate" %}{% endif %}</h1>
+    <p class="muted small">{% translate "Choose where the certificate comes from. Nothing is requested until you ask for it on the next page." %}</p>
+  </div>
+</div>
+
+{% if not has_account %}
+<div class="message info">
+  {% translate "There is no certificate authority account yet. Automatic issuing needs one —" %}
+  <a href="{% url 'tls:account_create' %}">{% translate "add it here" %}</a>.
+</div>
+{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <form method="post">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=form.name %}
+      {% include "ui/partials/field.html" with field=form.domains %}
+      {% include "ui/partials/field.html" with field=form.mode %}
+      {% include "ui/partials/field.html" with field=form.key_type %}
+
+      <h2>{% translate "Automatic (ACME)" %}</h2>
+      {% include "ui/partials/field.html" with field=form.acme_account %}
+      {% include "ui/partials/field.html" with field=form.challenge %}
+
+      <h2>{% translate "Automatic via acme.sh" %}</h2>
+      {% if not acme_sh_available %}
+        <div class="message warning small">{% translate "acme.sh is not present in this image; this mode will fail until it is." %}</div>
+      {% endif %}
+      {% include "ui/partials/field.html" with field=form.acme_sh_ca %}
+      {% include "ui/partials/field.html" with field=form.acme_sh_email %}
+      {% include "ui/partials/field.html" with field=form.acme_sh_dns_plugin %}
+      {% include "ui/partials/field.html" with field=form.acme_sh_env %}
+
+      <h2>{% translate "Renewal" %}</h2>
+      <div class="field checkbox">{{ form.auto_renew }}{{ form.auto_renew.label_tag }}</div>
+      {% include "ui/partials/field.html" with field=form.renew_before_days %}
+      <div class="field checkbox">{{ form.is_default }}{{ form.is_default.label_tag }}</div>
+
+      {% if form.non_field_errors %}<div class="errors">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row">
+        <button class="btn" type="submit">{% translate "Save" %}</button>
+        <a class="btn secondary" href="{% url 'tls:list' %}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card subtle">
+    <h2>{% translate "Which mode?" %}</h2>
+    <h3>{% translate "Automatic (ACME / Let's Encrypt)" %}</h3>
+    <p class="small">{% translate "This stack talks to the CA itself and renews without anybody watching. HTTP-01 needs port 80 reachable from the internet. DNS-01 needs the zone to be hosted here — then the TXT record is created in your own PowerDNS, with no plugin and no third-party credentials, and it is the only way to get a wildcard." %}</p>
+    <h3>{% translate "Automatic via acme.sh" %}</h3>
+    <p class="small">{% translate "For a DNS provider the built-in client does not speak. acme.sh ships APIs for well over a hundred; name the API and give it its credentials, which are stored encrypted." %}</p>
+    <h3>{% translate "Key and CSR here" %}</h3>
+    <p class="small">{% translate "The key is generated on this host and never leaves it; you download the CSR, have it signed, and upload the certificate. The right choice for an internal CA." %}</p>
+    <h3>{% translate "Key and certificate uploaded" %}</h3>
+    <p class="small">{% translate "For a certificate that already exists elsewhere. Both halves are checked against each other, and against the names they are supposed to cover, before anything is installed." %}</p>
+  </div>
+</div>
+{% endblock %}

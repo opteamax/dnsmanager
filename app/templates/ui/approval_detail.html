@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Change request" %} #{{ change.pk }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Change request" %} #{{ change.pk }}</h1>
+    <p class="muted small">
+      <a href="{% url 'ui:zone_detail' change.zone.pk %}">{{ change.zone.display_name }}</a> ·
+      {{ change.get_state_display }} · {% translate "requested by" %} {{ change.requested_by }} {{ change.requested_at }}
+    </p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{{ change.summary }}</h2>
+  {% if change.request_comment %}<p>{{ change.request_comment }}</p>{% endif %}
+  {% if change.schedule_text %}<p><span class="badge warn">{% translate "Time-limited" %}</span> {{ change.schedule_text }}</p>{% endif %}
+  {% if not change.operations %}<p class="muted">{% translate "Nothing is written on approval; the change is carried out at the time given." %}</p>{% endif %}
+  <div class="diff">
+    <h3>{% translate "Before" %}</h3>
+    <pre class="small">{{ change.before|pprint }}</pre>
+    <h3>{% translate "After" %}</h3>
+    <pre class="small">{{ change.operations|pprint }}</pre>
+  </div>
+</div>
+
+{% if change.state == "pending" %}
+  {% if can_approve %}
+  <div class="card">
+    <h2>{% translate "Decision" %}</h2>
+    <form method="post" action="{% url 'ui:approval_decide' change.pk %}">
+      {% csrf_token %}
+      <div class="field">
+        <label for="comment">{% translate "Comment" %}</label>
+        <textarea name="comment" id="comment" rows="3"></textarea>
+      </div>
+      <div class="row">
+        <button class="btn" name="action" value="approve">{% translate "Approve and apply" %}</button>
+        <button class="btn danger" name="action" value="reject">{% translate "Reject" %}</button>
+      </div>
+    </form>
+  </div>
+  {% elif is_requester %}
+  <div class="card">
+    <p class="muted">{% translate "You requested this change, so somebody else has to approve it." %}</p>
+    <form method="post" action="{% url 'ui:approval_decide' change.pk %}">
+      {% csrf_token %}
+      <button class="btn secondary" name="action" value="withdraw">{% translate "Withdraw" %}</button>
+    </form>
+  </div>
+  {% endif %}
+{% elif change.state == "approved" %}
+  <div class="message info">{% translate "Approved and being written to the nameserver. If that was interrupted, the state is corrected within a few minutes." %}</div>
+{% elif change.reviewed_by %}
+  <div class="card subtle">
+    <p>{% translate "Reviewed by" %} {{ change.reviewed_by }} {{ change.reviewed_at }}</p>
+    {% if change.review_comment %}<p>{{ change.review_comment }}</p>{% endif %}
+    {% if error %}<div class="message error">{{ error }}</div>{% endif %}
+  </div>
+{% endif %}
+{% endblock %}

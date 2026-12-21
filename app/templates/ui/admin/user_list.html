@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Users" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% translate "Users" %}</h1>
+  <a class="btn" href="{% url 'ui:user_create' %}">{% translate "New user" %}</a>
+</div>
+<div class="table-wrap card">
+  <table>
+    <thead><tr><th>{% translate "User" %}</th><th>{% translate "Provider" %}</th><th>{% translate "Groups" %}</th>
+               <th>{% translate "State" %}</th><th class="right"></th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.display_name|default:u.username }}<div class="small muted">{{ u.email }}</div></td>
+        <td class="small">{{ u.get_auth_provider_display }}</td>
+        <td>{{ u.group_count }}</td>
+        <td>
+          {% if u.is_dns_admin %}<span class="badge ok">{% translate "admin" %}</span>{% endif %}
+          {% if not u.is_active %}<span class="badge muted">{% translate "disabled" %}</span>{% endif %}
+          {% if u.has_totp %}<span class="badge muted">2FA</span>{% endif %}
+        </td>
+        <td class="actions"><a class="btn small secondary" href="{% url 'ui:user_edit' u.pk %}">{% translate "Edit" %}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

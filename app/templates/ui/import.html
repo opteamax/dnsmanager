@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Import zone file" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Import a zone file" %}</h1>
+    <p class="muted small">{% translate "Upload one zone file, or a whole archive of them — zip, tar, tar.gz, tar.bz2 or tar.xz. Everything is parsed and compared with the current zones first; nothing is written until you confirm the difference." %}</p>
+  </div>
+</div>
+<div class="card" style="max-width: 52rem;">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% include "ui/partials/field.html" with field=form.file %}
+    {% include "ui/partials/field.html" with field=form.content %}
+    {% include "ui/partials/field.html" with field=form.zone %}
+    <div class="field checkbox">{{ form.replace_existing }}{{ form.replace_existing.label_tag }}</div>
+    <p class="help">{{ form.replace_existing.help_text }}</p>
+    {% if form.non_field_errors %}<div class="errors">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <button class="btn" type="submit">{% translate "Parse and compare" %}</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,152 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ certificate.name }} — {% translate "Certificate" %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ certificate.name }}</h1>
+    <p class="muted small">
+      <span class="mono">{{ certificate.domains|join:", " }}</span> ·
+      {{ certificate.get_mode_display }}
+      {% if certificate.is_default %} · <span class="badge ok">{% translate "serves the interface" %}</span>{% endif %}
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn secondary" href="{% url 'tls:edit' certificate.pk %}">{% translate "Settings" %}</a>
+    {% if certificate.has_certificate %}
+      <a class="btn secondary" href="{% url 'tls:download' certificate.pk %}">{% translate "Download chain" %}</a>
+      {% if not certificate.is_default %}
+      <form method="post" action="{% url 'tls:set_default' certificate.pk %}">{% csrf_token %}
+        <button class="btn secondary" type="submit">{% translate "Use for the interface" %}</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% if certificate.is_automatic %}
+    <form method="post" action="{% url 'tls:issue' certificate.pk %}">{% csrf_token %}
+      {% if certificate.has_certificate %}<input type="hidden" name="force" value="1">{% endif %}
+      <button class="btn" type="submit"{% if certificate.is_issuing %} disabled{% endif %}>
+        {% if certificate.has_certificate %}{% translate "Renew now" %}{% else %}{% translate "Request certificate" %}{% endif %}
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if certificate.is_issuing %}
+<div class="message info" hx-get="{% url 'tls:detail' certificate.pk %}" hx-trigger="every 5s"
+     hx-select="main" hx-target="main" hx-swap="outerHTML">
+  {% translate "The certificate is being requested. This page updates by itself; with DNS validation it can take several minutes." %}
+</div>
+{% elif certificate.last_error %}
+<div class="message error">
+  <strong>{% translate "Last attempt failed" %}</strong>
+  <pre class="small" style="white-space: pre-wrap; margin: var(--space-2) 0 0;">{{ certificate.last_error }}</pre>
+</div>
+{% endif %}
+
+<div class="grid stats">
+  <div class="card stat">
+    <div class="value">{{ certificate.get_state_display }}</div>
+    <div class="label">{% translate "state" %}</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{% if certificate.days_remaining is not None %}{{ certificate.days_remaining }}{% else %}—{% endif %}</div>
+    <div class="label">{% translate "days remaining" %}</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{% if certificate.auto_renew %}{{ certificate.renew_before_days }}{% else %}—{% endif %}</div>
+    <div class="label">{% translate "renews this many days early" %}</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{{ certificate.key_type_name }}</div>
+    <div class="label">{% translate "key" %}</div>
+  </div>
+</div>
+
+{% if certificate.has_certificate %}
+<div class="card">
+  <h2>{% translate "Issued certificate" %}</h2>
+  <div class="grid two">
+    <div>
+      <p class="small"><strong>{% translate "Issuer" %}</strong><br><span class="mono">{{ certificate.issuer }}</span></p>
+      <p class="small"><strong>{% translate "Valid" %}</strong><br>{{ certificate.not_before|date:"Y-m-d H:i" }} — {{ certificate.not_after|date:"Y-m-d H:i" }}</p>
+    </div>
+    <div>
+      <p class="small"><strong>{% translate "Serial" %}</strong><br><span class="mono">{{ certificate.serial }}</span></p>
+      <p class="small"><strong>SHA-256</strong><br><span class="mono" style="word-break: break-all;">{{ certificate.fingerprint_sha256 }}</span></p>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if certificate.is_issuing %}{% elif certificate.mode == "csr" or certificate.mode == "upload" or not certificate.has_certificate %}
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Key and CSR" %}</h2>
+    <p class="muted small">{% translate "Generates a private key on this host and a signing request to hand to your CA. The key stays here." %}</p>
+    {% if has_csr %}
+      <p><a class="btn secondary" href="{% url 'tls:csr_download' certificate.pk %}">{% translate "Download the CSR" %}</a></p>
+    {% endif %}
+    <form method="post" action="{% url 'tls:csr' certificate.pk %}">
+      {% csrf_token %}
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=csr_form.organisation %}
+        {% include "ui/partials/field.html" with field=csr_form.organisational_unit %}
+        {% include "ui/partials/field.html" with field=csr_form.locality %}
+        {% include "ui/partials/field.html" with field=csr_form.state %}
+        {% include "ui/partials/field.html" with field=csr_form.country %}
+      </div>
+      <button class="btn secondary" type="submit">
+        {% if has_csr %}{% translate "Create a new key and CSR" %}{% else %}{% translate "Create key and CSR" %}{% endif %}
+      </button>
+      {% if has_csr %}<p class="help">{% translate "Creating a new one replaces the key of the old CSR — a certificate signed for that one will then no longer match." %}</p>{% endif %}
+      {% if has_pending_key %}<p class="help">{% translate "Waiting for the certificate of this CSR. The current certificate and its key stay in use until then." %}</p>{% endif %}
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Install a certificate" %}</h2>
+    <p class="muted small">{% translate "Paste or upload the signed certificate. Add the private key only if it was not generated here." %}</p>
+    <form method="post" action="{% url 'tls:upload' certificate.pk %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=upload_form.certificate_file %}
+      {% include "ui/partials/field.html" with field=upload_form.certificate_pem %}
+      {% include "ui/partials/field.html" with field=upload_form.key_file %}
+      {% include "ui/partials/field.html" with field=upload_form.key_pem %}
+      <button class="btn" type="submit">{% translate "Install" %}</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>{% translate "History" %}</h2>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        {% for event in events %}
+        <tr>
+          <td class="small nowrap muted">{{ event.at|date:"Y-m-d H:i" }}</td>
+          <td class="small">{{ event.get_kind_display }}</td>
+          <td>
+            {{ event.message }}
+            {% if event.detail %}<div class="small muted" style="white-space: pre-wrap;">{{ event.detail|truncatechars:400 }}</div>{% endif %}
+          </td>
+          <td class="small muted">{{ event.actor|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td class="empty">{% translate "Nothing has happened to this certificate yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{% translate "Remove" %}</h2>
+  <p class="small muted">{% translate "Deletes the certificate, its private key and its server block. If it is the one serving the interface, HTTPS stops working until another is installed." %}</p>
+  <form method="post" action="{% url 'tls:delete' certificate.pk %}"
+        data-confirm="{% translate "Delete this certificate and its key?" %}">
+    {% csrf_token %}<button class="btn danger" type="submit">{% translate "Delete certificate" %}</button>
+  </form>
+</div>
+{% endblock %}

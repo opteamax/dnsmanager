@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Schedule" %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Schedule" %}</h1>
+    <p class="muted small"><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></p>
+  </div>
+</div>
+
+<div class="card">
+  <p class="mono" style="word-break: break-all;">{{ record.short_name }} <span class="type-tag">{{ record.type }}</span> {{ record.content }}</p>
+  {% if record.expires %}<p><span class="badge warn">{% blocktranslate with time=record.expires|date:"Y-m-d H:i" %}until {{ time }}{% endblocktranslate %}</span></p>{% endif %}
+</div>
+
+{% if zone.approval_required %}
+  <div class="message info small">{% translate "This zone requires four-eyes approval — your change will be queued for review." %}</div>
+{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Expiry" %}</h2>
+    <form method="post">
+      {% csrf_token %}
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=expiry.expires_at %}
+        {% include "ui/partials/field.html" with field=expiry.valid_for %}
+      </div>
+      <p class="muted small">{% translate "The TTL is lowered automatically beforehand, so that the record leaves every cache on time." %}</p>
+      <button class="btn" type="submit" name="action" value="expire">{% translate "Set expiry" %}</button>
+    </form>
+    {% if record.schedule_id %}
+      <form method="post" action="{% url 'ui:schedule_cancel' zone.pk record.schedule_id %}" style="margin-top: var(--space-4);">
+        {% csrf_token %}
+        <button class="btn danger" type="submit">{% translate "Remove expiry (the record stays for good)" %}</button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Replace at a set time" %}</h2>
+    <p class="muted small">{% translate "The record ends at that time and the new one becomes active in the same step — a CNAME can be replaced by another type this way, too." %}</p>
+    <form method="post">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=replacement.type %}
+      {% include "ui/partials/field.html" with field=replacement.content %}
+      {% include "ui/partials/field.html" with field=replacement.active_from %}
+      <button class="btn" type="submit" name="action" value="replace">{% translate "Schedule the replacement" %}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Nameserver set" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if instance %}{{ instance.name }}{% else %}{% translate "New nameserver set" %}{% endif %}</h1>
+    <p class="muted small">{% translate "Everything a zone inherits about who serves it." %}</p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <form method="post">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=form.name %}
+      {% include "ui/partials/field.html" with field=form.description %}
+      <div class="field checkbox">{{ form.is_default }}{{ form.is_default.label_tag }}</div>
+      <p class="help">{{ form.is_default.help_text }}</p>
+
+      <h2>{% translate "This server" %}</h2>
+      {% include "ui/partials/field.html" with field=form.primary_role %}
+      {% include "ui/partials/field.html" with field=form.primary_hostname %}
+
+      <h2>{% translate "SOA" %}</h2>
+      {% include "ui/partials/field.html" with field=form.soa_primary %}
+      {% include "ui/partials/field.html" with field=form.soa_mail %}
+
+      <h2>{% translate "Transfer" %}</h2>
+      {% include "ui/partials/field.html" with field=form.master_addresses %}
+      {% include "ui/partials/field.html" with field=form.allow_axfr %}
+      {% include "ui/partials/field.html" with field=form.tsig_keys %}
+
+      <h2>{% translate "Nameservers" %}</h2>
+      <p class="muted small">{% translate "Each secondary states how a zone reaches it. Autoprimary needs no action from us; the PowerDNS API means we create the zone there; manual means somebody has to." %}</p>
+      {{ formset.management_form }}
+      {% for nsform in formset %}
+        <div class="card subtle nameserver-row" style="margin-bottom: var(--space-4);">
+          {% for hidden in nsform.hidden_fields %}{{ hidden }}{% endfor %}
+          <div class="field-row">
+            {% include "ui/partials/field.html" with field=nsform.hostname %}
+            {% include "ui/partials/field.html" with field=nsform.address %}
+            {% include "ui/partials/field.html" with field=nsform.provisioning %}
+            {% include "ui/partials/field.html" with field=nsform.position %}
+          </div>
+          <div class="row">
+            <div class="field checkbox">{{ nsform.include_in_ns }}{{ nsform.include_in_ns.label_tag }}</div>
+            {% if nsform.instance.pk %}
+              <div class="field checkbox">{{ nsform.DELETE }}{{ nsform.DELETE.label_tag }}</div>
+            {% endif %}
+          </div>
+
+          <details {% if nsform.instance.provisioning == provisioning_api or nsform.api_url.errors or nsform.api_key.errors %}open{% endif %}>
+            <summary class="small">{% translate "PowerDNS API (only for the API mode)" %}</summary>
+            <div class="field-row" style="margin-top: var(--space-3);">
+              {% include "ui/partials/field.html" with field=nsform.api_url %}
+              {% include "ui/partials/field.html" with field=nsform.api_key %}
+              {% include "ui/partials/field.html" with field=nsform.api_server_id %}
+            </div>
+            <div class="field checkbox">{{ nsform.api_verify_tls }}{{ nsform.api_verify_tls.label_tag }}</div>
+            {% if nsform.instance.pk and nsform.instance.is_api_managed %}
+              <p class="small muted">{% translate "Test it from the set list once saved." %}</p>
+            {% endif %}
+          </details>
+
+          {% include "ui/partials/field.html" with field=nsform.notes %}
+          {% if nsform.non_field_errors %}<div class="errors">{{ nsform.non_field_errors|join:" " }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      {% if formset.non_form_errors %}<div class="errors">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+
+      {% if instance %}
+        <div class="field checkbox">{{ form.apply_to_zones }}{{ form.apply_to_zones.label_tag }}</div>
+        <p class="help">{{ form.apply_to_zones.help_text }}</p>
+        <div class="field checkbox">{{ form.delete_placed_zones }}{{ form.delete_placed_zones.label_tag }}</div>
+        <p class="help">{{ form.delete_placed_zones.help_text }}</p>
+      {% endif %}
+
+      {% if form.non_field_errors %}<div class="errors">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row">
+        <button class="btn" type="submit">{% translate "Save" %}</button>
+        <a class="btn secondary" href="{% url 'ui:nameserver_sets' %}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card subtle">
+    <h2>{% translate "What each field does" %}</h2>
+    <p class="small"><strong>{% translate "Publish as NS record" %}</strong> — {% translate "on for a public secondary; off for a stealth one, which still gets NOTIFY and may transfer but is not advertised." %}</p>
+    <p class="small"><strong>{% translate "Address" %}</strong> — {% translate "PowerDNS ignores host names in ALSO-NOTIFY rather than resolving them, so names are resolved when a zone is written. Give an explicit address for anything that answers on a different address than it publishes." %}</p>
+    <p class="small"><strong>{% translate "How zones get there" %}</strong>:</p>
+    <ul class="small">
+      <li>{% translate "Autoprimary — the secondary is configured to trust NOTIFY from this server and creates the zone itself. Nothing for us to do, but it only works if it already knows our address." %}</li>
+      <li>{% translate "PowerDNS API — we create the zone there as a slave of this primary. Needs its API URL and key, and this set's primary addresses." %}</li>
+      <li>{% translate "Manual — somebody adds it by hand. The zone page then says so, rather than implying the zone is live." %}</li>
+    </ul>
+    <p class="small"><strong>{% translate "This server's role" %}</strong> — {% translate "a hidden primary is never published: it holds the zones and notifies the secondaries, and nothing points at it. A public primary is a nameserver like any other — it is published as an NS record, named in the SOA, and has to be reachable by everybody." %}</p>
+    <p class="small"><strong>{% translate "This primary's addresses" %}</strong> — {% translate "what a secondary transfers from. On a hidden primary they appear nowhere in DNS, which is why they have to be stated." %}</p>
+    <p class="small"><strong>{% translate "SOA primary" %}</strong> — {% translate "the name in the SOA record. On a hidden primary it is one of the public nameservers, never the hidden one." %}</p>
+
+    {% if instance %}
+    <h2 style="margin-top: var(--space-8);">{% translate "Zones using this set" %}</h2>
+    <ul>
+      {% for zone in zones %}<li><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></li>
+      {% empty %}<li class="muted">{% translate "None yet." %}</li>{% endfor %}
+    </ul>
+    {% if instance.zone_count == 0 %}
+    <form method="post" action="{% url 'ui:nameserver_set_delete' instance.pk %}" style="margin-top: var(--space-6);"
+          data-confirm="{% translate "Delete this set?" %}">
+      {% csrf_token %}<button class="btn danger small" type="submit">{% translate "Delete set" %}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

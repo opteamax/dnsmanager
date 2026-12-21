@@ -1,0 +1,44 @@
+# Rendered at container start from the environment (TEMPLATE_FILES=dnsmanager).
+# The API webserver itself is configured by the image from PDNS_AUTH_API_KEY.
+
+# ── PostgreSQL backend ──────────────────────────────────────────────────────
+launch=gpgsql
+gpgsql-host={{ PDNS_DB_HOST | default('pdns-db') }}
+gpgsql-port={{ PDNS_DB_PORT | default('5432') }}
+gpgsql-dbname={{ PDNS_POSTGRES_DB | default('pdns') }}
+gpgsql-user={{ PDNS_POSTGRES_USER | default('pdns') }}
+gpgsql-password={{ PDNS_POSTGRES_PASSWORD }}
+# Required for DNSSEC: without it the backend cannot store or serve key material.
+gpgsql-dnssec=yes
+
+# ── Hidden primary ──────────────────────────────────────────────────────────
+# Authoritative for its zones, but not listed in any zone's NS set: the public
+# nameservers pull from here over AXFR after a NOTIFY.
+primary=yes
+secondary=no
+{% if PDNS_ALSO_NOTIFY %}
+also-notify={{ PDNS_ALSO_NOTIFY }}
+{% endif %}
+{% if PDNS_ALLOW_AXFR_IPS %}
+allow-axfr-ips={{ PDNS_ALLOW_AXFR_IPS }}
+{% endif %}
+
+# Bump the SOA serial on every change made through the API, so secondaries
+# actually transfer what was just edited.
+default-soa-edit=INCEPTION-INCREMENT
+
+# ── Listener ────────────────────────────────────────────────────────────────
+local-address=0.0.0.0,::
+local-port=53
+
+# ── LUA records ─────────────────────────────────────────────────────────────
+# Per-zone opt-in is enforced by dnsmanager; the daemon has to allow them at
+# all for that opt-in to mean anything.
+enable-lua-records={{ 'yes' if PDNS_ENABLE_LUA_RECORDS | default('no') == 'yes' else 'no' }}
+
+# ── Logging / process ───────────────────────────────────────────────────────
+loglevel={{ PDNS_LOGLEVEL | default('4') }}
+log-dns-queries={{ PDNS_LOG_QUERIES | default('no') }}
+daemon=no
+guardian=no
+write-pid=no

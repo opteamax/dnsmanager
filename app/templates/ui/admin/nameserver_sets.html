@@ -1,0 +1,101 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Nameserver sets" %} — {{ product_name }}{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Nameserver sets" %}</h1>
+    <p class="muted small">{% translate "Which nameservers serve a zone, who receives NOTIFY when it changes, and who may transfer it — stated once and inherited by every zone that uses the set." %}</p>
+  </div>
+  <a class="btn" href="{% url 'ui:nameserver_set_create' %}">{% translate "New set" %}</a>
+</div>
+
+{% if not has_default %}
+<div class="message warning">
+  {% translate "No set is marked as the default, so zone creation will not preselect one." %}
+</div>
+{% endif %}
+{% if unassigned %}
+<div class="message info">
+  {% blocktranslate count c=unassigned %}{{ c }} zone has no nameserver set — it keeps whatever NOTIFY and transfer settings it already had.{% plural %}{{ c }} zones have no nameserver set — they keep whatever NOTIFY and transfer settings they already had.{% endblocktranslate %}
+</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Set" %}</th>
+        <th>{% translate "Nameservers" %}</th>
+        <th>{% translate "How zones get there" %}</th>
+        <th>{% translate "Zones" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for set in sets %}
+      <tr>
+        <td>
+          <a href="{% url 'ui:nameserver_set_edit' set.pk %}">{{ set.name }}</a>
+          {% if set.is_default %}<span class="badge ok">{% translate "default" %}</span>{% endif %}
+          {% if set.is_hidden_primary %}<span class="badge muted">{% translate "hidden primary" %}</span>
+          {% else %}<span class="badge">{% translate "public primary" %}</span>{% endif %}
+          {% if set.description %}<div class="small muted">{{ set.description|truncatechars:70 }}</div>{% endif %}
+        </td>
+        <td class="small">
+          {% for server in set.servers.all %}
+            <div>
+              <span class="mono">{{ server.hostname }}</span>
+              {% if not server.include_in_ns %}<span class="badge muted">{% translate "stealth" %}</span>{% endif %}
+              {% if server.address %}<span class="muted mono">{{ server.address }}</span>{% endif %}
+            </div>
+          {% empty %}<span class="muted">{% translate "none yet" %}</span>{% endfor %}
+        </td>
+        <td class="small">
+          {% for server in set.servers.all %}
+            <div>
+              {% if server.provisioning == "supermaster" %}<span class="badge ok">{% translate "autoprimary" %}</span>
+              {% elif server.provisioning == "pdns_api" %}<span class="badge ok">API</span>
+              {% else %}<span class="badge warn">{% translate "manual" %}</span>{% endif %}
+              {% if server.provisioning == "pdns_api" %}
+                <form method="post" action="{% url 'ui:nameserver_test_api' server.pk %}" style="display:inline">
+                  {% csrf_token %}<button class="btn small secondary" type="submit">{% translate "test" %}</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </td>
+        <td>
+          {{ set.zone_total }}
+          {% with rollout=set.rollout %}{% if rollout %}
+            <div class="small muted">
+              {% if set.rollout_running %}
+                {% blocktranslate with done=rollout.applied total=rollout.total %}applying: {{ done }} of {{ total }}{% endblocktranslate %}
+              {% elif rollout.state == "done" %}
+                {% blocktranslate with done=rollout.applied total=rollout.total %}last applied to {{ done }} of {{ total }}{% endblocktranslate %}
+              {% else %}
+                <span class="badge warn">{% translate "interrupted — apply again" %}</span>
+              {% endif %}
+            </div>
+            {% for item in rollout.failed|slice:":10" %}
+              <div class="small"><span class="badge warn">{% translate "failed" %}</span> <span class="mono">{{ item.zone }}</span> {{ item.error|truncatechars:100 }}</div>
+            {% endfor %}
+          {% endif %}{% endwith %}
+        </td>
+        <td class="actions">
+          <form method="post" action="{% url 'ui:nameserver_set_apply' set.pk %}" style="display:inline"
+                data-confirm="{% blocktranslate with count=set.zone_total %}Push NOTIFY targets and transfer ACL to {{ count }} zone(s)?{% endblocktranslate %}">
+            {% csrf_token %}<button class="btn small secondary" type="submit">{% translate "Apply to zones" %}</button>
+          </form>
+          <a class="btn small secondary" href="{% url 'ui:nameserver_set_edit' set.pk %}">{% translate "Edit" %}</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">
+        {% translate "No sets yet. Create one so new zones get their NS records and NOTIFY targets without anybody typing them." %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

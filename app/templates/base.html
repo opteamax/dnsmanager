@@ -1,0 +1,55 @@
+{% load i18n static %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block head %}{% endblock %}
+  <title>{% block title %}{{ product_name }}{% endblock %}</title>
+  {% if branding.favicon %}<link rel="icon" href="{{ branding.favicon.url }}">{% endif %}
+  <link rel="stylesheet" href="{% static 'css/dnsmanager.css' %}">
+  {# The active theme, injected as custom properties — this is the whitelabel seam. #}
+  <style>:root {
+{{ theme_css_variables }}
+  }
+{{ theme_custom_css }}</style>
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/dnsmanager.js' %}" defer></script>
+</head>
+<body>
+{% block chrome %}
+  <header class="masthead">
+    <a class="wordmark" href="{% url 'ui:zone_list' %}">
+      {% if branding.logo_light %}<img src="{{ branding.logo_light.url }}" alt="{{ product_name }}">
+      {% else %}{{ product_name }}{% endif %}
+    </a>
+    <nav class="main grow">
+      {% for item in nav_items %}
+        <a href="{{ item.url }}" class="{% if active == item.key %}active{% endif %}">{{ item.label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="row small">
+      <a href="{% url 'ui:profile' %}">{{ user.display_name|default:user.username }}</a>
+      <form method="post" action="{% url 'accounts:logout' %}" class="inline">{% csrf_token %}
+        <button type="submit" class="linklike">{% translate "Sign out" %}</button>
+      </form>
+    </div>
+  </header>
+{% endblock %}
+
+<main>
+  {% if messages %}
+    <div class="messages">
+      {% for message in messages %}
+        <div class="message {{ message.tags }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site">
+  <span>{{ product_name }}{% if branding.tagline %} — {{ branding.tagline }}{% endif %}</span>
+  <span><a href="/api/v2/docs">{% translate "API documentation" %}</a></span>
+</footer>
+</body>
+</html>

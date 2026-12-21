@@ -1,0 +1,10 @@
+# Tools for development and CI, on top of the application's own packages.
+# Install the hashed lock first, then these (pip refuses to mix hashed and
+# unhashed requirements in one call):
+#
+#   pip install --require-hashes -r requirements.txt
+#   pip install -r requirements-dev.txt
+ruff>=0.8
+pytest>=8.3
+pytest-django>=4.9
+responses>=0.25           # HTTP mocking for the pdns/NetBox clients

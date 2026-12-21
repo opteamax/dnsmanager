@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Not possible" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% translate "Not possible" %}</h1></div>
+<div class="message error">{{ reason }}</div>
+<p><a class="btn secondary" href="{% url 'ui:zone_list' %}">{% translate "To the zone list" %}</a></p>
+{% endblock %}

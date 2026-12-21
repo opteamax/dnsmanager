@@ -1,0 +1,19 @@
+# Only what the image needs. Secrets, history and local caches stay out —
+# the Dockerfile copies app/ wholesale, so anything in there would ship.
+.git
+.github
+# At every level: the settings also read app/.env.
+**/.env*
+**/*.sqlite3*
+**/__pycache__
+**/*.py[cod]
+**/*.mo
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+app/staticfiles
+app/mediafiles
+app/media_store
+docs
+postgres-upgrade-*/

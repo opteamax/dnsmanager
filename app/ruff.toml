@@ -1,0 +1,16 @@
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "C4", "DJ", "RUF"]
+ignore = [
+    "RUF012",  # Django class attributes are not annotated with ClassVar by convention
+    "B008",    # Django/ninja idioms call functions in argument defaults
+]
+
+[lint.per-file-ignores]
+"*/migrations/*" = ["E501", "RUF012"]
+"apps/records/types.py" = ["E501"]
+
+[lint.isort]
+known-first-party = ["apps", "config"]

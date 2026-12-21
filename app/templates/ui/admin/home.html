@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Administration" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% translate "Administration" %}</h1></div>
+
+<div class="grid stats">
+  <div class="card stat"><div class="value">{{ zone_count }}</div><div class="label">{% translate "zones" %}</div></div>
+  <div class="card stat"><div class="value">{{ user_count }}</div><div class="label">{% translate "users" %}</div></div>
+  <div class="card stat"><div class="value">{{ group_count }}</div><div class="label">{% translate "groups" %}</div></div>
+  <div class="card stat"><div class="value">{{ pending_count }}</div><div class="label">{% translate "pending changes" %}</div></div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "People" %}</h2>
+    <p><a href="{% url 'ui:user_list' %}">{% translate "Users" %}</a> — {% translate "accounts, administrator flag, group membership" %}</p>
+    <p><a href="{% url 'ui:group_list' %}">{% translate "Groups" %}</a> — {% translate "the unit zones are assigned to" %}</p>
+  </div>
+  <div class="card">
+    <h2>{% translate "Installation" %}</h2>
+    <p><a href="{% url 'ui:branding' %}">{% translate "Appearance" %}</a> — {% translate "colours, type and logos" %}</p>
+    <p><a href="{% url 'ui:nameserver_sets' %}">{% translate "Nameserver sets" %}</a> — {% translate "NS records, NOTIFY targets and transfer ACL a zone inherits" %}</p>
+    <p><a href="{% url 'tls:list' %}">{% translate "Certificates" %}</a> — {% translate "TLS for this installation: Let's Encrypt, acme.sh, or your own" %}</p>
+    <p><a href="{% url 'notifications:list' %}">{% translate "Notifications" %}</a> — {% translate "email, Matrix, Microsoft Teams and webhooks" %}</p>
+    <p><a href="{% url 'ui:ipam_status' %}">{% translate "IPAM synchronisation" %}</a> — {% translate "status and conflicts" %}</p>
+    {% if user.is_staff %}<p><a href="/admin/">{% translate "Django admin" %}</a> — {% translate "raw data, for when something has to be repaired" %}</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Set up two-factor authentication" %}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% translate "Two-factor authentication" %}</h1></div>
+<div class="card" style="max-width: 34rem;">
+  <p>{% translate "Scan this code with your authenticator app, then enter the six digits it shows." %}</p>
+  <img src="{% url 'accounts:totp_qr' %}" alt="{% translate 'Enrolment QR code' %}" style="width: 220px; height: 220px;">
+  <p class="small muted">{% translate "Cannot scan? Enter this secret manually:" %}<br><span class="mono">{{ secret }}</span></p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "ui/partials/field.html" with field=form.code %}
+    {% if form.current_code %}{% include "ui/partials/field.html" with field=form.current_code %}{% endif %}
+    <button class="btn" type="submit">{% translate "Activate" %}</button>
+  </form>
+</div>
+{% endblock %}

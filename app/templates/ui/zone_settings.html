@@ -1,0 +1,106 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Settings" %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Zone settings" %}</h1>
+    <p class="muted small"><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Policy" %}</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="settings">
+      {% include "ui/partials/field.html" with field=form.description %}
+      {% include "ui/partials/field.html" with field=form.nameserver_set %}
+      <div class="field checkbox">{{ form.update_ns_records }}{{ form.update_ns_records.label_tag }}</div>
+      <p class="help">{{ form.update_ns_records.help_text }}</p>
+      <div class="field checkbox">{{ form.approval_required }}{{ form.approval_required.label_tag }}</div>
+      <p class="help">{% translate "Every change is reviewed by a second person. Nobody — including administrators — can approve their own change." %}</p>
+      {% if user.is_dns_admin %}
+        <div class="field checkbox">{{ form.acme_without_approval }}{{ form.acme_without_approval.label_tag }}</div>
+        <p class="help">{{ form.acme_without_approval.help_text }}</p>
+      {% endif %}
+      <div class="field checkbox">{{ form.ipam_sync_enabled }}{{ form.ipam_sync_enabled.label_tag }}</div>
+      <p class="help">{% translate "For reverse zones: keep PTR records and IPAM in step in both directions." %}</p>
+      {% if user.is_dns_admin %}
+        <div class="field checkbox">{{ form.lua_records_enabled }}{{ form.lua_records_enabled.label_tag }}</div>
+        <p class="help">{% translate "LUA records execute code in the nameserver on every query. Administrators only." %}</p>
+      {% endif %}
+      <button class="btn" type="submit">{% translate "Save" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Access" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% translate "Group or user" %}</th><th>{% translate "Level" %}</th><th></th></tr></thead>
+        <tbody>
+          {% for assignment in assignments %}
+          <tr>
+            <td>{% if assignment.group %}{% translate "Group" %}: {{ assignment.group.name }}{% else %}{% translate "User" %}: {{ assignment.user }}{% endif %}</td>
+            <td>{{ assignment.get_level_display }}</td>
+            <td class="actions">
+              <form method="post" action="{% url 'ui:zone_unassign' zone.pk assignment.pk %}">
+                {% csrf_token %}<button class="btn small danger" type="submit">{% translate "Remove" %}</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% translate "Only administrators can see this zone." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" style="margin-top: var(--space-6);">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="assign">
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=assignment_form.target %}
+        {% include "ui/partials/field.html" with field=assignment_form.level %}
+      </div>
+      <button class="btn" type="submit">{% translate "Grant access" %}</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{% translate "Zone transfer and notification" %}</h2>
+  <p class="muted small">
+    {% translate "Which secondaries this zone is announced to, and who may transfer it." %}
+    {% if zone.nameserver_set %}
+      {% blocktranslate with name=zone.nameserver_set.name %}These values came from the nameserver set “{{ name }}”; editing them here overrides that set for this zone alone.{% endblocktranslate %}
+    {% else %}
+      {% translate "Empty means the server-wide defaults apply." %}
+    {% endif %}
+  </p>
+  {% if transfer_form %}
+  <form method="post" action="{% url 'ui:zone_transfer_save' zone.pk %}">
+    {% csrf_token %}
+    <div class="field-row">
+      {% include "ui/partials/field.html" with field=transfer_form.also_notify %}
+      {% include "ui/partials/field.html" with field=transfer_form.allow_axfr_from %}
+      {% include "ui/partials/field.html" with field=transfer_form.tsig_allow_axfr %}
+    </div>
+    <button class="btn" type="submit">{% translate "Save transfer settings" %}</button>
+  </form>
+  {% else %}
+  <p class="message warning">{% translate "PowerDNS could not be read, so these settings cannot be edited right now. Reload the page to try again." %}</p>
+  {% endif %}
+</div>
+
+{% if user.is_dns_admin %}
+<div class="card">
+  <h2>{% translate "Danger zone" %}</h2>
+  <p class="small muted">{% translate "Deleting a zone removes every record it holds. A copy of the zone file is written to the audit log first." %}</p>
+  <form method="post" action="{% url 'ui:zone_delete' zone.pk %}"
+        data-confirm="{% blocktranslate with name=zone.display_name %}Delete {{ name }} and all its records?{% endblocktranslate %}">
+    {% csrf_token %}<button class="btn danger" type="submit">{% translate "Delete zone" %}</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

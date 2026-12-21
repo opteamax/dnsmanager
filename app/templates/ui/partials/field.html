@@ -1,0 +1,10 @@
+{% load i18n %}
+<div class="field">
+  {{ field.label_tag }}
+  {% if spec and spec.tooltip %}
+    <span class="tip" tabindex="0"><span class="marker">?</span><span class="bubble">{{ spec.tooltip }}</span></span>
+  {% endif %}
+  {{ field }}
+  {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+  {% if field.errors %}<div class="errors">{{ field.errors|join:" " }}</div>{% endif %}
+</div>

@@ -1,0 +1,136 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ zone.display_name }} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ zone.display_name }} {% if zone.missing_since %}<span class="badge danger">{% translate "missing from PowerDNS" %}</span>{% endif %}</h1>
+    <p class="muted small">
+      {% translate "Serial" %} {{ zone.serial }} ·
+      {% blocktranslate count counter=zone.record_count %}{{ counter }} record{% plural %}{{ counter }} records{% endblocktranslate %}
+      {% if zone.nameserver_set %} · {% translate "nameservers" %}: {{ zone.nameserver_set.name }}{% endif %}
+      {% if zone.approval_required %} · <span class="badge warn">{% translate "changes need approval" %}</span>{% endif %}
+      {% if pending %} · <a href="{% url 'ui:approvals' %}">{% blocktranslate count c=pending %}{{ c }} pending{% plural %}{{ c }} pending{% endblocktranslate %}</a>{% endif %}
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn secondary" href="{% url 'ui:zone_secondaries' zone.pk %}">{% translate "Secondaries" %}</a>
+    <a class="btn secondary" href="{% url 'ui:zone_export' zone.pk %}">{% translate "Export" %}</a>
+    <a class="btn secondary" href="{% url 'ui:split_horizon' zone.pk %}">{% translate "Split horizon" %}</a>
+    <a class="btn secondary" href="{% url 'ui:dnssec' zone.pk %}">DNSSEC</a>
+    {% if can_manage %}
+      <form method="post" action="{% url 'ui:zone_notify' zone.pk %}">{% csrf_token %}
+        <button class="btn secondary" type="submit">{% translate "Send NOTIFY" %}</button>
+      </form>
+      <a class="btn secondary" href="{% url 'ui:zone_settings' zone.pk %}">{% translate "Settings" %}</a>
+    {% endif %}
+    {% if can_edit %}<a class="btn" href="{% url 'ui:record_create' zone.pk %}">{% translate "Add record" %}</a>{% endif %}
+  </div>
+</div>
+
+{% if backend_error %}
+  <div class="message error">{% translate "PowerDNS could not be read:" %} {{ backend_error }}</div>
+{% endif %}
+
+<form method="get" class="row" style="margin-bottom: var(--space-4);">
+  <input type="search" name="q" value="{{ search }}" placeholder="{% translate 'Search name or content' %}" class="grow">
+  <select name="type">
+    <option value="">{% translate "All types" %}</option>
+    {% for t in types_present %}<option value="{{ t }}" {% if type_filter == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+  </select>
+  <button class="btn secondary" type="submit">{% translate "Filter" %}</button>
+</form>
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Name" %}</th>
+        <th>{% translate "Type" %}</th>
+        <th>{% translate "TTL" %}</th>
+        <th>{% translate "Value" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for record in records %}
+      <tr>
+        <td><span class="mono">{{ record.short_name }}</span> {% if record.expires %}<span class="badge warn" title="{% translate "Removed automatically" %}">{% blocktranslate with time=record.expires|date:"Y-m-d H:i" %}until {{ time }}{% endblocktranslate %}</span>{% endif %}</td>
+        <td><span class="type-tag">{{ record.type }}</span></td>
+        <td class="mono">{% include "ui/partials/ttl.html" %}</td>
+        <td class="mono" style="word-break: break-all;">
+          {{ record.content }}
+          {% if record.comment %}<div class="small muted" style="font-family: var(--font-family);">{{ record.comment }}</div>{% endif %}
+        </td>
+        <td class="actions">
+          {% if can_edit and not record.read_only %}
+            <a class="btn small secondary" href="{% url 'ui:record_edit' zone.pk record.id %}">{% translate "Edit" %}</a>
+            {% if record.type != "SOA" %}<a class="btn small secondary" href="{% url 'ui:record_schedule' zone.pk record.id %}" title="{% translate "Let it expire, or replace it at a set time" %}">{% translate "Schedule" %}</a>{% endif %}
+            <form method="post" action="{% url 'ui:record_delete' zone.pk record.id %}" style="display:inline"
+                  data-confirm="{% translate "Delete this record?" %}">
+              {% csrf_token %}<button class="btn small danger" type="submit">{% translate "Delete" %}</button>
+            </form>
+          {% elif record.read_only %}
+            <span class="badge muted">{% translate "managed" %}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "No records match." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if schedules or history %}
+<div class="page-head" id="schedules">
+  <h2>{% translate "Scheduled records" %}</h2>
+  <form method="get" action="#schedules">
+    <input type="hidden" name="q" value="{{ search }}">
+    <input type="hidden" name="type" value="{{ type_filter }}">
+    <label><input type="checkbox" name="history" value="1" data-autosubmit {% if history %}checked{% endif %}> {% translate "Show history" %}</label>
+    <noscript><button class="btn small secondary" type="submit">{% translate "Show" %}</button></noscript>
+  </form>
+</div>
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "State" %}</th>
+        <th>{% translate "Type" %}</th>
+        <th>{% translate "Name" %}</th>
+        <th>{% translate "Value" %}</th>
+        <th>{% translate "Valid from" %}</th>
+        <th>{% translate "Valid until" %}</th>
+        <th>{% translate "TTL" %}</th>
+        <th>{% translate "Scheduled by" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for schedule in schedules %}
+      <tr>
+        <td><span class="badge {% if schedule.state == "failed" %}danger{% elif schedule.state == "active" %}warn{% elif schedule.state == "done" %}ok{% else %}muted{% endif %}"{% if schedule.last_error %} title="{{ schedule.last_error }}"{% endif %}>{{ schedule.get_state_display }}</span></td>
+        <td><span class="type-tag">{{ schedule.rtype }}</span></td>
+        <td class="mono">{{ schedule.name }}</td>
+        <td class="mono" style="word-break: break-all;">{{ schedule.shown_content }}</td>
+        <td class="small">{{ schedule.active_from|date:"Y-m-d H:i"|default:"—" }}</td>
+        <td class="small">{{ schedule.expires_at|date:"Y-m-d H:i"|default:"—" }}</td>
+        <td class="mono">{{ schedule.shown_ttl }}</td>
+        <td class="small">{{ schedule.created_by_label }}</td>
+        <td class="actions">
+          {% if can_edit and schedule.is_live %}
+            <form method="post" action="{% url 'ui:schedule_cancel' zone.pk schedule.pk %}" style="display:inline"
+                  data-confirm="{% if schedule.state == "pending" %}{% translate "Withdraw this? The scheduled record will not be created." %}{% else %}{% translate "Withdraw this? The record stays for good and no longer expires." %}{% endif %}">
+              {% csrf_token %}<input type="hidden" name="state" value="{{ schedule.state }}"><button class="btn small danger" type="submit">{% translate "Withdraw" %}</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="9" class="empty">{% translate "Nothing scheduled." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

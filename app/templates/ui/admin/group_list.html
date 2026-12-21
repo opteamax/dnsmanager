@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Groups" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% translate "Groups" %}</h1>
+  <a class="btn" href="{% url 'ui:group_create' %}">{% translate "New group" %}</a>
+</div>
+<div class="table-wrap card">
+  <table>
+    <thead><tr><th>{% translate "Group" %}</th><th>{% translate "Members" %}</th><th>{% translate "Source" %}</th><th class="right"></th></tr></thead>
+    <tbody>
+      {% for group in groups %}
+      <tr>
+        <td>{{ group.name }}<div class="small muted">{{ group.description|truncatechars:80 }}</div></td>
+        <td>{{ group.member_count }}</td>
+        <td class="small">{% if group.is_managed_externally %}{{ group.get_source_display }}{% else %}{% translate "local" %}{% endif %}</td>
+        <td class="actions"><a class="btn small secondary" href="{% url 'ui:group_edit' group.pk %}">{% translate "Edit" %}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

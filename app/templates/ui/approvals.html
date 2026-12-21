@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Approvals" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Approvals" %}</h1>
+    <p class="muted small">{% translate "Changes to zones that require a second pair of eyes." %}</p>
+  </div>
+  <form method="get" class="row">
+    <select name="state" data-autosubmit>
+      <option value="">{% translate "All states" %}</option>
+      {% for value, label in states %}
+        <option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr><th>{% translate "Zone" %}</th><th>{% translate "Change" %}</th><th>{% translate "Requested by" %}</th>
+          <th>{% translate "When" %}</th><th>{% translate "State" %}</th><th class="right"></th></tr>
+    </thead>
+    <tbody>
+      {% for change in page.object_list %}
+      <tr>
+        <td class="mono">{{ change.zone.display_name }}</td>
+        <td>{{ change.summary }}</td>
+        <td>{{ change.requested_by }}</td>
+        <td class="small muted">{{ change.requested_at }}</td>
+        <td>{{ change.get_state_display }}</td>
+        <td class="actions"><a class="btn small secondary" href="{% url 'ui:approval_detail' change.pk %}">{% translate "Review" %}</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="empty">{% translate "Nothing waiting." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "ui/partials/pagination.html" %}
+{% endblock %}

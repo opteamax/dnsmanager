@@ -1,0 +1,173 @@
+# dnsmanager — complete stack: web/API, workers, PowerDNS hidden master and
+# the two databases. This is both the development environment and what the
+# deployment automation puts on a host, so keep the two in step.
+#
+# The pdns API (8081) is deliberately NOT published: it is reachable only from
+# the application containers on the internal network. Only DNS itself (53) is
+# exposed, so secondaries can AXFR and receive NOTIFY.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dnsmanager}
+      POSTGRES_USER: ${POSTGRES_USER:-dnsmanager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - app_db:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while a new data directory is initialised, a temporary server
+      # answers on the socket and then goes away again.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-dnsmanager}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pdns-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PDNS_POSTGRES_DB:-pdns}
+      POSTGRES_USER: ${PDNS_POSTGRES_USER:-pdns}
+      POSTGRES_PASSWORD: ${PDNS_POSTGRES_PASSWORD:?PDNS_POSTGRES_PASSWORD is required}
+    volumes:
+      - pdns_db:/var/lib/postgresql/data
+      # Applied once, on first initialisation of an empty data directory.
+      - ./docker/pdns/schema.sql:/docker-entrypoint-initdb.d/10-pdns-schema.sql:ro
+    healthcheck:
+      # Over TCP, see db.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PDNS_POSTGRES_USER:-pdns}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pdns:
+    image: powerdns/pdns-auth-50:5.0.11
+    restart: unless-stopped
+    depends_on:
+      pdns-db:
+        condition: service_healthy
+    # The image's own configuration launches the sqlite3 backend, so it is
+    # replaced wholesale; everything environment-specific is rendered from
+    # dnsmanager.j2 into /etc/powerdns/pdns.d at start.
+    environment:
+      TEMPLATE_FILES: dnsmanager
+      PDNS_AUTH_API_KEY: ${PDNS_API_KEY:?PDNS_API_KEY is required}
+      PDNS_DB_HOST: pdns-db
+      PDNS_DB_PORT: "5432"
+      PDNS_POSTGRES_DB: ${PDNS_POSTGRES_DB:-pdns}
+      PDNS_POSTGRES_USER: ${PDNS_POSTGRES_USER:-pdns}
+      PDNS_POSTGRES_PASSWORD: ${PDNS_POSTGRES_PASSWORD}
+      PDNS_ALSO_NOTIFY: ${PDNS_ALSO_NOTIFY:-}
+      PDNS_ALLOW_AXFR_IPS: ${PDNS_ALLOW_AXFR_IPS:-}
+      PDNS_ENABLE_LUA_RECORDS: ${PDNS_ENABLE_LUA_RECORDS:-no}
+      PDNS_LOGLEVEL: ${PDNS_LOGLEVEL:-4}
+      PDNS_LOG_QUERIES: ${PDNS_LOG_QUERIES:-no}
+    volumes:
+      - ./docker/pdns/pdns.conf:/etc/powerdns/pdns.conf:ro
+      - ./docker/pdns/dnsmanager.j2:/etc/powerdns/templates.d/dnsmanager.j2:ro
+    ports:
+      - "${PDNS_DNS_BIND:-127.0.0.1}:${PDNS_DNS_PORT:-53}:53/udp"
+      - "${PDNS_DNS_BIND:-127.0.0.1}:${PDNS_DNS_PORT:-53}:53/tcp"
+    healthcheck:
+      test: ["CMD-SHELL", "pdns_control rping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Valkey, the BSD-licensed continuation of Redis: broker, results and cache.
+  # The service keeps the name of the protocol it speaks, so REDIS_URL stays
+  # the same.
+  redis:
+    image: valkey/valkey:9.2-alpine
+    restart: unless-stopped
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pdns:
+        condition: service_started
+    volumes:
+      - static_data:/app/staticfiles
+      - media_data:/app/mediafiles
+      - tls_data:/etc/dnsmanager/tls
+    expose:
+      - "8000"
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Migrations belong to the web container alone; a worker racing them on
+      # start only produces confusing lock waits.
+      DJANGO_SKIP_MIGRATE: "1"
+    command: celery -A config worker -l ${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/mediafiles
+      # Renewals run here, so this is where certificates are written.
+      - tls_data:/etc/dnsmanager/tls
+
+  beat:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DJANGO_SKIP_MIGRATE: "1"
+    command: celery -A config beat -l ${LOG_LEVEL:-INFO} --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    entrypoint: ["/docker-entrypoint-dnsmanager.sh"]
+    environment:
+      # Where the redirect to HTTPS points: the published port, not 443 inside.
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-8080}:80"
+      - "${HTTPS_BIND:-0.0.0.0}:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./docker/nginx/dnsmanager.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/proxy.conf:/etc/nginx/snippets/dnsmanager-proxy.conf:ro
+      - ./docker/nginx/static.conf:/etc/nginx/snippets/dnsmanager-static.conf:ro
+      - ./docker/nginx/entrypoint.sh:/docker-entrypoint-dnsmanager.sh:ro
+      # Certificates, generated server blocks and the ACME webroot. Read-only:
+      # nginx has no business writing any of it.
+      - tls_data:/etc/dnsmanager/tls:ro
+      - static_data:/srv/static:ro
+      - media_data:/srv/media:ro
+
+volumes:
+  app_db:
+  tls_data:
+  pdns_db:
+  valkey_data:
+  static_data:
+  media_data:

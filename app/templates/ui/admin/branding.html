@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Appearance" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Appearance" %}</h1>
+    <p class="muted small">{% translate "Colours, type and logos are data — changing them here takes effect immediately, with no rebuild." %}</p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <h2>{% translate "Identity" %}</h2>
+      {% include "ui/partials/field.html" with field=form.name %}
+      {% include "ui/partials/field.html" with field=form.product_name %}
+      {% include "ui/partials/field.html" with field=form.tagline %}
+
+      <h2>{% translate "Logos" %}</h2>
+      {% include "ui/partials/field.html" with field=form.logo_light %}
+      {% include "ui/partials/field.html" with field=form.logo_dark %}
+      {% include "ui/partials/field.html" with field=form.favicon %}
+
+      <h2>{% translate "Colours" %}</h2>
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=form.color_bg %}
+        {% include "ui/partials/field.html" with field=form.color_surface %}
+        {% include "ui/partials/field.html" with field=form.color_text %}
+        {% include "ui/partials/field.html" with field=form.color_muted %}
+        {% include "ui/partials/field.html" with field=form.color_accent %}
+        {% include "ui/partials/field.html" with field=form.color_accent_text %}
+        {% include "ui/partials/field.html" with field=form.color_border %}
+        {% include "ui/partials/field.html" with field=form.color_success %}
+        {% include "ui/partials/field.html" with field=form.color_warning %}
+        {% include "ui/partials/field.html" with field=form.color_danger %}
+      </div>
+
+      <h2>{% translate "Typography" %}</h2>
+      {% include "ui/partials/field.html" with field=form.font_family %}
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=form.heading_transform %}
+        {% include "ui/partials/field.html" with field=form.heading_letter_spacing %}
+        {% include "ui/partials/field.html" with field=form.radius %}
+      </div>
+
+      <h2>{% translate "Anything else" %}</h2>
+      {% include "ui/partials/field.html" with field=form.custom_css %}
+
+      <button class="btn" type="submit">{% translate "Save and activate" %}</button>
+    </form>
+  </div>
+
+  <div class="card subtle">
+    <h2>{% translate "Themes" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          {% for theme in themes %}
+          <tr>
+            <td><a href="{% url 'ui:branding_edit' theme.pk %}">{{ theme.name }}</a>
+              {% if theme.is_active %}<span class="badge ok">{% translate "active" %}</span>{% endif %}</td>
+            <td class="actions">
+              {% if not theme.is_active %}
+              <form method="post" action="{% url 'ui:branding_activate' theme.pk %}">{% csrf_token %}
+                <button class="btn small secondary" type="submit">{% translate "Activate" %}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top: var(--space-6);">
+      {% translate "Only use fonts and logos you are licensed to serve. The default theme ships with system fonts, which are always safe." %}
+    </p>
+  </div>
+</div>
+{% endblock %}

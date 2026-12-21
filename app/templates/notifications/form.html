@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Notification channel" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if title %}{{ title }}{% else %}{% translate "New notification channel" %}{% endif %}</h1>
+    <p class="muted small"><a href="{% url 'notifications:list' %}">{% translate "Notifications" %}</a> · {{ channel.get_kind_display }}</p>
+  </div>
+</div>
+<div class="card" style="max-width: 44rem;">
+  <form method="post">
+    {% csrf_token %}
+    {% include "ui/partials/field.html" with field=form.name %}
+    {% for field in form.kind_fields %}{% include "ui/partials/field.html" with field=field %}{% endfor %}
+    {% if form.include_people %}
+    <div class="field checkbox">{{ form.include_people }}{{ form.include_people.label_tag }}</div>
+    <p class="help">{{ form.include_people.help_text }}</p>
+    {% endif %}
+    {% if channel.kind == "teams" %}
+    <p class="help">{% translate "In Teams, open the channel's menu, choose Workflows and the template that posts to a channel when a webhook request is received. It shows the URL at the end. The URL is a password: whoever has it can post." %}</p>
+    {% elif channel.kind == "webhook" %}
+    {% if form.remove_signing_key %}
+    <div class="field checkbox">{{ form.remove_signing_key }}{{ form.remove_signing_key.label_tag }}</div>
+    {% endif %}
+    <p class="help">{% translate "Every message is a POST with a JSON body: type is the event, data holds title, zone, facts, lines and the link. The headers webhook-id, webhook-timestamp and, with a key, webhook-signature follow the Standard Webhooks specification; a repeated attempt keeps its webhook-id. A key in the form whsec_… works with the Standard Webhooks libraries." %}</p>
+    {% elif channel.kind == "matrix" %}
+    <p class="help">{% translate "Use an account of its own. The messages are sent unencrypted, also in an encrypted room." %}</p>
+    {% endif %}
+
+    <h2>{{ form.events.label }}</h2>
+    {% for option in form.events %}
+    <div class="field checkbox">{{ option.tag }}<label for="{{ option.id_for_label }}">{{ option.choice_label }}</label></div>
+    {% endfor %}
+    {% if form.events.errors %}<div class="errors">{{ form.events.errors|join:" " }}</div>{% endif %}
+
+    <div class="field-row">
+      {% include "ui/partials/field.html" with field=form.group %}
+      {% include "ui/partials/field.html" with field=form.language %}
+    </div>
+    <div class="field checkbox">{{ form.enabled }}{{ form.enabled.label_tag }}</div>
+    {% if form.non_field_errors %}<div class="errors">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row">
+      <button class="btn" type="submit">{% translate "Save" %}</button>
+      <a class="btn secondary" href="{% url 'notifications:list' %}">{% translate "Cancel" %}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ zone.display_name }} — {% translate "Reverse DNS" %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ zone.display_name }}</h1>
+    <p class="muted small">{% translate "Covers" %} <span class="mono">{{ covers }}</span>
+      {% if zone.ipam_sync_enabled %} · <span class="badge ok">{% translate "IPAM sync on" %}</span>{% endif %}</p>
+  </div>
+  <div class="row">
+    <a class="btn secondary" href="{% url 'ui:zone_detail' zone.pk %}">{% translate "All records" %}</a>
+    <a class="btn secondary" href="{% url 'ui:dnssec' zone.pk %}">DNSSEC</a>
+  </div>
+</div>
+
+{% if backend_error %}<div class="message error">{{ backend_error }}</div>{% endif %}
+
+{% if can_edit %}
+<div class="card">
+  <h2>{% translate "Set a PTR in this zone" %}</h2>
+  <form method="post" action="{% url 'ui:ptr_save' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <div class="field-row">
+      {% include "ui/partials/field.html" with field=form.address %}
+      {% include "ui/partials/field.html" with field=form.hostname %}
+      {% include "ui/partials/field.html" with field=form.ttl %}
+    </div>
+    <div class="row">
+      <div class="field checkbox">{{ form.create_forward }}{{ form.create_forward.label_tag }}</div>
+      <div class="field checkbox">{{ form.force }}{{ form.force.label_tag }}</div>
+    </div>
+    <button class="btn" type="submit">{% translate "Set PTR" %}</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr><th>{% translate "Address" %}</th><th>{% translate "Host name" %}</th><th>{% translate "TTL" %}</th><th class="right">{% translate "Actions" %}</th></tr>
+    </thead>
+    <tbody>
+      {% for record in records %}
+      <tr>
+        <td class="mono">{{ record.address }}</td>
+        <td class="mono">{{ record.hostname }}</td>
+        <td class="mono">{{ record.ttl }}</td>
+        <td class="actions">
+          {% if can_edit %}
+          <form method="post" action="{% url 'ui:ptr_delete' %}" style="display:inline"
+                data-confirm="{% translate "Remove this PTR?" %}">
+            {% csrf_token %}
+            <input type="hidden" name="address" value="{{ record.address }}">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="btn small danger" type="submit">{% translate "Remove" %}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="empty">{% translate "This zone has no PTR records yet." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

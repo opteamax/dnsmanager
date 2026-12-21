@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Zones" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Zones" %}</h1>
+    <p class="muted small">
+      {% blocktranslate count counter=page.paginator.count %}{{ counter }} zone{% plural %}{{ counter }} zones{% endblocktranslate %}
+      {% if pending_count %} · <a href="{% url 'ui:approvals' %}">{% blocktranslate count c=pending_count %}{{ c }} change waiting for approval{% plural %}{{ c }} changes waiting for approval{% endblocktranslate %}</a>{% endif %}
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn secondary" href="{% url 'ui:zone_import' %}">{% translate "Import zone file" %}</a>
+    {% if user.is_dns_admin %}<a class="btn" href="{% url 'ui:zone_create' %}">{% translate "New zone" %}</a>{% endif %}
+  </div>
+</div>
+
+<form method="get" class="row" style="margin-bottom: var(--space-6);">
+  <input type="search" name="q" value="{{ search }}" placeholder="{% translate 'Search zones' %}" class="grow">
+  <select name="kind">
+    <option value="all" {% if kind == "all" %}selected{% endif %}>{% translate "All zones" %}</option>
+    <option value="forward" {% if kind == "forward" %}selected{% endif %}>{% translate "Forward zones" %}</option>
+    <option value="reverse" {% if kind == "reverse" %}selected{% endif %}>{% translate "Reverse zones" %}</option>
+  </select>
+  <button class="btn secondary" type="submit">{% translate "Filter" %}</button>
+</form>
+
+{% if page.object_list %}
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Zone" %}</th>
+        <th>{% translate "Records" %}</th>
+        <th>{% translate "Serial" %}</th>
+        <th>{% translate "DNSSEC" %}</th>
+        <th>{% translate "Policy" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for zone in page.object_list %}
+      <tr>
+        <td>
+          <a href="{% if zone.is_reverse %}{% url 'ui:reverse_zone' zone.pk %}{% else %}{% url 'ui:zone_detail' zone.pk %}{% endif %}">{{ zone.display_name }}</a>
+          {% if zone.missing_since %}<span class="badge danger">{% translate "missing from PowerDNS" %}</span>{% endif %}
+          {% if zone.description %}<div class="small muted">{{ zone.description|truncatechars:80 }}</div>{% endif %}
+        </td>
+        <td>{{ zone.record_count }}</td>
+        <td class="mono">{{ zone.serial }}</td>
+        <td>
+          {% if zone.dnssec_enabled %}<span class="badge ok">{% translate "signed" %}</span>
+          {% else %}<span class="badge muted">{% translate "unsigned" %}</span>{% endif %}
+        </td>
+        <td>
+          {% if zone.approval_required %}<span class="badge warn">{% translate "four eyes" %}</span>{% endif %}
+          {% if zone.lua_records_enabled %}<span class="badge danger">LUA</span>{% endif %}
+        </td>
+        <td class="actions">
+          <a class="btn small secondary" href="{% url 'ui:dnssec' zone.pk %}">DNSSEC</a>
+          <a class="btn small secondary" href="{% url 'ui:zone_detail' zone.pk %}">{% translate "Records" %}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "ui/partials/pagination.html" %}
+{% else %}
+<div class="card empty">
+  <p>{% translate "No zones here yet." %}</p>
+  <p class="small">{% translate "Either none exist, or none are assigned to you. An administrator can grant access." %}</p>
+</div>
+{% endif %}
+{% endblock %}

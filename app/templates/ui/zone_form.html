@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "New zone" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% translate "New zone" %}</h1></div>
+<div class="card" style="max-width: 40rem;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="errors">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% include "ui/partials/field.html" with field=form.name %}
+    {% include "ui/partials/field.html" with field=form.nameserver_set %}
+    {% include "ui/partials/field.html" with field=form.nameservers %}
+    {% include "ui/partials/field.html" with field=form.description %}
+    <div class="field checkbox">{{ form.approval_required }} {{ form.approval_required.label_tag }}</div>
+    <p class="help">{{ form.approval_required.help_text }}</p>
+    <div class="row">
+      <button class="btn" type="submit">{% translate "Create zone" %}</button>
+      <a class="btn secondary" href="{% url 'ui:zone_list' %}">{% translate "Cancel" %}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Notifications" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Notifications" %}</h1>
+    <p class="muted small">{% translate "Who hears about waiting approvals, scheduled records and certificates, and where." %}</p>
+  </div>
+  <div class="row">
+    {% for value, label in kinds %}
+    <a class="btn{% if not forloop.first %} secondary{% endif %}" href="{% url 'notifications:create' value %}">{% blocktranslate %}New: {{ label }}{% endblocktranslate %}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if mail_missing %}
+<div class="message info">{% translate "No mail server is configured, so email channels cannot send. Set EMAIL_HOST and EMAIL_FROM." %}</div>
+{% endif %}
+{% if not public_url %}
+<div class="message info">{% translate "Messages contain no links, because the address of this installation is unknown. Set PUBLIC_URL." %}</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Channel" %}</th><th>{% translate "Reports when" %}</th>
+        <th>{% translate "Zones" %}</th><th>{% translate "Last message" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for channel in channels %}
+      <tr>
+        <td>
+          <a href="{% url 'notifications:edit' channel.pk %}">{{ channel.name }}</a>
+          <span class="badge muted">{{ channel.get_kind_display }}</span>
+          {% if not channel.enabled %}<span class="badge warn">{% translate "disabled" %}</span>{% endif %}
+          <div class="small muted" style="word-break: break-all;">{{ channel.target|truncatechars:120 }}
+            {% if channel.include_people %}{% if channel.target %}+ {% endif %}{% translate "the people concerned" %}{% endif %}</div>
+        </td>
+        <td class="small">{% for label in channel.event_labels %}<div>{{ label }}</div>{% endfor %}</td>
+        <td class="small">{{ channel.group.name|default:_("all") }}</td>
+        <td class="small">
+          {% if channel.latest %}
+            <span class="badge {% if channel.latest.state == 'sent' %}ok{% else %}warn{% endif %}">{{ channel.latest.get_state_display }}</span>
+            <span class="muted">{{ channel.latest.created_at|date:"Y-m-d H:i" }}</span>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td class="actions">
+          <form method="post" action="{% url 'notifications:test' channel.pk %}" style="display:inline">
+            {% csrf_token %}<button class="btn small secondary" type="submit">{% translate "Send test" %}</button>
+          </form>
+          <a class="btn small secondary" href="{% url 'notifications:edit' channel.pk %}">{% translate "Edit" %}</a>
+          <form method="post" action="{% url 'notifications:delete' channel.pk %}" style="display:inline"
+                data-confirm="{% translate "Delete this channel?" %}">
+            {% csrf_token %}<button class="btn small danger" type="submit">{% translate "Delete" %}</button>
+          </form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "No channels yet. Nobody is notified." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if deliveries %}
+<div class="card">
+  <h2>{% translate "Recent messages" %}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% translate "When" %}</th><th>{% translate "Message" %}</th><th>{% translate "Channel" %}</th><th>{% translate "State" %}</th></tr></thead>
+      <tbody>
+        {% for delivery in deliveries %}
+        <tr>
+          <td class="small muted">{{ delivery.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="small">{{ delivery.title }}</td>
+          <td class="small">{{ delivery.channel.name }}{% if delivery.recipient %}<div class="muted">{{ delivery.recipient }}</div>{% endif %}</td>
+          <td class="small">
+            <span class="badge {% if delivery.state == 'sent' %}ok{% else %}warn{% endif %}">{{ delivery.get_state_display }}</span>
+            {% if delivery.last_error %}<div>{{ delivery.last_error }}</div>{% endif %}
+            {% if delivery.state == 'pending' and delivery.last_error %}<div class="muted">{% blocktranslate with time=delivery.due_at|date:"Y-m-d H:i" %}next attempt {{ time }}{% endblocktranslate %}</div>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

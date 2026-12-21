@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Split answers" %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if existing %}{% translate "Edit split answers" %}{% else %}{% translate "New split record" %}{% endif %}</h1>
+    <p class="muted small"><a href="{% url 'ui:split_horizon' zone.pk %}">{{ zone.display_name }}</a></p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <form method="post">
+      {% csrf_token %}
+      {% include "ui/partials/field.html" with field=form.name %}
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=form.query_type %}
+        {% include "ui/partials/field.html" with field=form.ttl %}
+      </div>
+
+      <h2>{% translate "Rules" %}</h2>
+      <p class="muted small">{% translate "Checked in order; the first matching network wins. Leave a pair empty to ignore it." %}</p>
+      {{ formset.management_form }}
+      {% for rule in formset %}
+        <div class="card subtle" style="margin-bottom: var(--space-3);">
+          <div class="field-row">
+            {% include "ui/partials/field.html" with field=rule.networks %}
+            {% include "ui/partials/field.html" with field=rule.answers %}
+          </div>
+          {% if rule.non_field_errors %}<div class="errors">{{ rule.non_field_errors|join:" " }}</div>{% endif %}
+        </div>
+      {% endfor %}
+
+      <h2>{% translate "Everybody else" %}</h2>
+      {% include "ui/partials/field.html" with field=form.default_answers %}
+      {% include "ui/partials/field.html" with field=form.comment %}
+
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=form.active_from %}
+        {% include "ui/partials/field.html" with field=form.expires_at %}
+        {% include "ui/partials/field.html" with field=form.valid_for %}
+      </div>
+
+      <div class="row">
+        <button class="btn" type="submit">{% translate "Save" %}</button>
+        <a class="btn secondary" href="{% url 'ui:split_horizon' zone.pk %}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card subtle">
+    <h2>{% translate "What gets written" %}</h2>
+    <p class="small">{% translate "A LUA record holding a view() expression — the mechanism PowerDNS offers for this on a database backend. You edit rules here; the expression is generated, and read back the next time you open this page." %}</p>
+    {# verbatim: the example is Lua, and its braces are not template syntax. #}
+    {% verbatim %}<p class="small mono" style="word-break: break-all;">intranet LUA A "view({{{'10.0.0.0/8'}, {'10.1.2.3'}}, {{'0.0.0.0/0'}, {'203.0.113.10'}}})"</p>{% endverbatim %}
+    <h3>{% translate "Worth knowing" %}</h3>
+    <ul class="small">
+      <li>{% translate "The address matched is the one the query arrives from — a resolver's, not the end user's." %}</li>
+      <li>{% translate "Short TTLs only: a cached internal answer is served to outsiders until it expires." %}</li>
+      <li>{% translate "The default rule is mandatory. Without it, clients outside your networks get nothing at all." %}</li>
+      <li>{% translate "Keep split names in an unsigned zone. Secondaries receive a signed zone with finished signatures and cannot sign a computed answer, so they return no answer at all for these names." %}</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

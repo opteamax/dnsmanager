@@ -1,0 +1,1 @@
+{% load i18n %}{{ record.ttl }}{% if record.ttl_served != record.ttl %} <span class="small muted" title="{% translate "Lowered ahead of an expiry" %}">{% blocktranslate with ttl=record.ttl_served %}(now {{ ttl }}){% endblocktranslate %}</span>{% endif %}

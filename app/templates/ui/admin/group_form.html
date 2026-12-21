@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Group" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% if instance %}{{ instance }}{% else %}{% translate "New group" %}{% endif %}</h1></div>
+<div class="grid two">
+  <div class="card">
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}{% include "ui/partials/field.html" with field=field %}{% endfor %}
+      <div class="row">
+        <button class="btn" type="submit">{% translate "Save" %}</button>
+        <a class="btn secondary" href="{% url 'ui:group_list' %}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+  {% if instance %}
+  <div class="card">
+    <h2>{% translate "Members" %}</h2>
+    <ul>{% for membership in members %}<li>{{ membership.user }}</li>{% empty %}<li class="muted">{% translate "None." %}</li>{% endfor %}</ul>
+    <h2 style="margin-top: var(--space-8);">{% translate "Zones" %}</h2>
+    <ul>
+      {% for assignment in assignments %}
+      <li><a href="{% url 'ui:zone_detail' assignment.zone.pk %}">{{ assignment.zone.display_name }}</a>
+          <span class="muted small">{{ assignment.get_level_display }}</span></li>
+      {% empty %}<li class="muted">{% translate "No zones assigned." %}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

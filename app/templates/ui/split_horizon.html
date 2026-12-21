@@ -1,0 +1,84 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Split horizon" %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Split horizon" %}</h1>
+    <p class="muted small">
+      <a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a> ·
+      {% translate "names that answer differently depending on who asks" %}
+    </p>
+  </div>
+  {% if can_edit %}
+    <a class="btn" href="{% url 'ui:split_create' zone.pk %}">{% translate "New split record" %}</a>
+  {% endif %}
+</div>
+
+{% if backend_error %}<div class="message error">{{ backend_error }}</div>{% endif %}
+
+{% if not lua_enabled_on_zone %}
+<div class="message warning">
+  {% translate "Split answers are built on LUA records, which execute inside the nameserver on every query. A DNS administrator has to allow them for this zone before you can add one." %}
+  <a href="{% url 'ui:zone_settings' zone.pk %}">{% translate "Zone settings" %}</a>
+</div>
+{% elif not lua_enabled_on_server %}
+<div class="message error">
+  {% translate "This PowerDNS has enable-lua-records switched off, so a split record would be stored and never answered. Turn it on in the deployment before relying on this." %}
+</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Name" %}</th><th>{% translate "Type" %}</th>
+        <th>{% translate "Rules" %}</th><th>{% translate "TTL" %}</th>
+        <th class="right">{% translate "Actions" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for record in records %}
+      <tr>
+        <td class="mono">{{ record.short_name }}</td>
+        <td><span class="type-tag">{{ record.query_type }}</span>
+          {% if record.disabled %}<span class="badge muted">{% translate "disabled" %}</span>{% endif %}
+          {% if record.expires %}<span class="badge warn" title="{% translate "Removed automatically" %}">{% blocktranslate with time=record.expires|date:"Y-m-d H:i" %}until {{ time }}{% endblocktranslate %}</span>{% endif %}</td>
+        <td class="small">
+          {% if record.parsed %}
+            {% for rule in record.rules %}
+              <div>
+                <span class="mono">{{ rule.networks|join:", " }}</span> →
+                <span class="mono">{{ rule.answers|join:", " }}</span>
+                {% if rule.is_default %}<span class="badge muted">{% translate "everybody else" %}</span>{% endif %}
+              </div>
+            {% endfor %}
+          {% else %}
+            <span class="badge warn">{% translate "hand-written" %}</span>
+            <div class="mono" style="word-break: break-all;">{{ record.content|truncatechars:90 }}</div>
+          {% endif %}
+        </td>
+        <td class="mono">{% include "ui/partials/ttl.html" %}</td>
+        <td class="actions">
+          {% if can_edit and record.parsed %}
+            <a class="btn small secondary" href="{% url 'ui:split_edit' zone.pk record.short_name record.query_type %}">{% translate "Edit" %}</a>
+            <form method="post" action="{% url 'ui:split_delete' zone.pk record.short_name record.query_type %}" style="display:inline"
+                  data-confirm="{% translate "Remove these split answers?" %}">
+              {% csrf_token %}<button class="btn small danger" type="submit">{% translate "Delete" %}</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">{% translate "No split answers in this zone." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card subtle">
+  <h2>{% translate "How this works" %}</h2>
+  <p class="small">{% translate "One name, several answers: clients inside the networks you list get the internal address, everybody else gets the public one. The server decides per query, from the address the query came from." %}</p>
+  <p class="small">{% translate "Keep the TTL short. A resolver that cached the internal answer hands it to outside clients until it expires, and the server has no say in that." %}</p>
+  <p class="small">{% translate "The client address the server sees is the resolver's, not the end user's — a phone on a mobile network querying a public resolver is outside every internal range, which is usually what you want." %}</p>
+</div>
+{% endblock %}

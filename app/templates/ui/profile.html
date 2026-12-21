@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Your account" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% translate "Your account" %}</h1></div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Identity" %}</h2>
+    <p>{{ user.display_name|default:user.username }}<br><span class="muted small">{{ user.email }}</span></p>
+    <p class="small muted">{% translate "Signed in via" %} {{ user.get_auth_provider_display }}
+      {% if user.is_dns_admin %} · <span class="badge ok">{% translate "DNS administrator" %}</span>{% endif %}</p>
+
+    <h3>{% translate "Two-factor authentication" %}</h3>
+    {% if user.auth_provider == "local" %}
+      {% if user.has_totp %}
+        <p><span class="badge ok">{% translate "active" %}</span> {% translate "since" %} {{ user.totp_confirmed_at }}</p>
+        <form method="post" action="{% url 'accounts:totp_disable' %}" class="row">{% csrf_token %}
+          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
+                 pattern="[0-9 ]{6,8}" required placeholder="{% translate 'Current code' %}"
+                 aria-label="{% translate 'Current code' %}" style="max-width: 10em;">
+          <button class="btn secondary small" type="submit">{% translate "Remove second factor" %}</button>
+          <a class="btn secondary small" href="{% url 'accounts:totp_setup' %}">{% translate "Replace" %}</a>
+        </form>
+      {% else %}
+        <p class="muted small">{% translate "Not set up." %}</p>
+        <a class="btn small" href="{% url 'accounts:totp_setup' %}">{% translate "Set up an authenticator app" %}</a>
+      {% endif %}
+    {% else %}
+      <p class="muted small">{% translate "Managed by your identity provider." %}</p>
+    {% endif %}
+
+    <h3>{% translate "API tokens" %}</h3>
+    <p class="muted small">{% blocktranslate count c=tokens|length %}{{ c }} active token{% plural %}{{ c }} active tokens{% endblocktranslate %}</p>
+    <a class="btn small secondary" href="{% url 'accounts:api_tokens' %}">{% translate "Manage tokens" %}</a>
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Groups" %}</h2>
+    <ul>
+      {% for group in groups %}<li>{{ group.name }}</li>{% empty %}
+      <li class="muted">{% translate "You are not in any group." %}</li>{% endfor %}
+    </ul>
+
+    <h2 style="margin-top: var(--space-8);">{% translate "Zones you can reach" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          {% for zone in zones %}
+          <tr><td><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></td></tr>
+          {% empty %}
+          <tr><td class="muted">{% translate "No zones are assigned to you yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

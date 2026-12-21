@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% if is_new %}{% translate "Add record" %}{% else %}{% translate "Edit record" %}{% endif %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if is_new %}{% translate "Add record" %}{% else %}{% translate "Edit record" %}{% endif %}</h1>
+    <p class="muted small"><a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a></p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <form method="post" id="record-form">
+      {% csrf_token %}
+
+      {% if is_new %}
+        <div class="field">
+          <label for="type-select">{% translate "Record type" %}</label>
+          {% comment %} Changing the type swaps in that type's fields. With htmx the rest
+             of the form survives; without it the page reloads instead. The
+             fallback (static/js/dnsmanager.js) sets the value and submits in ONE
+             handler on purpose: splitting the two submitted an empty type
+             and every choice fell back to the default. {% endcomment %}
+          <select name="type" id="type-select"
+                  hx-get="{% url 'ui:record_fields' zone.pk %}"
+                  hx-target="#type-fields"
+                  hx-swap="innerHTML"
+                  hx-include="this"
+                  data-fallback-form="type-form"
+                  data-fallback-value="type-form-value">
+            {% for group in type_groups %}
+              <optgroup label="{{ group.label }}">
+                {% for t in group.types %}
+                  <option value="{{ t.name }}" {% if t.name == selected_type %}selected{% endif %}>{{ t.label }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+          <div class="help">{{ record_type.summary }}</div>
+        </div>
+      {% else %}
+        <div class="field">
+          <label>{% translate "Record type" %}</label>
+          <p class="mono">{{ record_type.label }}</p>
+          <input type="hidden" name="type" value="{{ selected_type }}">
+        </div>
+      {% endif %}
+
+      {% include "ui/partials/field.html" with field=form.name %}
+
+      <div id="type-fields">
+        {% include "ui/partials/record_fields.html" %}
+      </div>
+
+      <div class="field">
+        {{ form.ttl.label_tag }}
+        <div class="row">
+          {{ form.ttl }}
+          <select data-copy-to="id_ttl" style="max-width: 20rem;" aria-label="{% translate 'choose a common value' %}">
+            <option value="">{% translate "choose a common value" %}</option>
+            {% for value, label in ttl_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="help">{{ form.ttl.help_text }}</div>
+        {% if form.ttl.errors %}<div class="errors">{{ form.ttl.errors|join:" " }}</div>{% endif %}
+      </div>
+
+      {% include "ui/partials/field.html" with field=form.comment %}
+
+      <div class="field-row">
+        {% include "ui/partials/field.html" with field=form.active_from %}
+        {% include "ui/partials/field.html" with field=form.expires_at %}
+        {% include "ui/partials/field.html" with field=form.valid_for %}
+      </div>
+      {% if not is_new %}<p class="muted small">{% translate "With a start, the record as it is now ends at that time and the edited one takes its place in the same step." %}</p>{% endif %}
+
+      {% if zone.approval_required %}
+        <div class="message info small">{% translate "This zone requires four-eyes approval — your change will be queued for review." %}</div>
+      {% endif %}
+
+      <div class="row">
+        <button class="btn" type="submit">{% if is_new %}{% translate "Add record" %}{% else %}{% translate "Save" %}{% endif %}</button>
+        <a class="btn secondary" href="{% url 'ui:zone_detail' zone.pk %}">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+
+    {% if is_new %}
+      {# Separate GET form so switching the type never posts a half-filled record. #}
+      <form method="get" id="type-form" hidden>
+        <input type="hidden" name="type" id="type-form-value">
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="card subtle" id="type-info">
+    <h2>{{ record_type.label }}</h2>
+    <p>{{ record_type.description|default:record_type.summary }}</p>
+    {% if record_type.example %}
+      <h3>{% translate "Example" %}</h3>
+      <p class="mono small">{{ record_type.example }}</p>
+    {% endif %}
+    {% if record_type.rfc %}<p class="small muted">{{ record_type.rfc }}</p>{% endif %}
+    {% if record_type.requires_opt_in %}
+      <div class="message warning small">{% translate "This record type runs code inside the nameserver on every query. Use it only where you know what the expression does." %}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

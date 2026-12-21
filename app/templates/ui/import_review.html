@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Review import" %} — {{ record.zone_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Review import" %}</h1>
+    <p class="muted small">{{ record.zone_name }} · {{ record.get_state_display }}</p>
+  </div>
+</div>
+
+{% if record.create_zone %}
+  <div class="message info">{% translate "This zone does not exist yet and will be created." %}</div>
+{% endif %}
+{% if record.error %}<div class="message error">{{ record.error }}</div>{% endif %}
+
+<div class="grid stats">
+  <div class="card stat"><div class="value">{{ record.diff.added|length }}</div><div class="label">{% translate "new record sets" %}</div></div>
+  <div class="card stat"><div class="value">{{ record.diff.changed|length }}</div><div class="label">{% translate "changed" %}</div></div>
+  <div class="card stat"><div class="value">{{ record.diff.removed|length }}</div><div class="label">{% translate "to be deleted" %}</div></div>
+  <div class="card stat"><div class="value">{{ record.diff.unchanged_count }}</div><div class="label">{% translate "unchanged" %}</div></div>
+</div>
+
+<div class="card diff">
+  <h2>{% translate "Difference" %}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% translate "Name" %}</th><th>{% translate "Type" %}</th><th>{% translate "Change" %}</th></tr></thead>
+      <tbody>
+        {% for rrset in record.diff.added %}
+          <tr><td class="mono">{{ rrset.name }}</td><td><span class="type-tag">{{ rrset.type }}</span></td>
+              <td class="mono diff-add">+ {{ rrset.records|join:", " }}</td></tr>
+        {% endfor %}
+        {% for rrset in record.diff.changed %}
+          <tr><td class="mono">{{ rrset.name }}</td><td><span class="type-tag">{{ rrset.type }}</span></td>
+              <td class="mono">
+                <div class="diff-remove">− {{ rrset.previous.records|join:", " }}{% if rrset.previous.disabled %} ({% translate "disabled" %}: {{ rrset.previous.disabled|join:", " }}){% endif %}</div>
+                <div class="diff-add">+ {{ rrset.records|join:", " }}</div>
+              </td></tr>
+        {% endfor %}
+        {% for rrset in record.diff.removed %}
+          <tr><td class="mono">{{ rrset.name }}</td><td><span class="type-tag">{{ rrset.type }}</span></td>
+              <td class="mono diff-remove">− {{ rrset.records|join:", " }}{% if rrset.disabled %} ({% translate "disabled" %}: {{ rrset.disabled|join:", " }}){% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if record.can_apply %}
+<form method="post" action="{% url 'ui:import_apply' record.pk %}">
+  {% csrf_token %}
+  <div class="row">
+    <button class="btn" type="submit">{% translate "Apply import" %}</button>
+    <a class="btn secondary" href="{% url 'ui:zone_import' %}">{% translate "Discard" %}</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

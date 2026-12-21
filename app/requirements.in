@@ -1,0 +1,41 @@
+# Direct dependencies and the ranges they may move in. The image is built from
+# requirements.txt, compiled from this file, which pins every package
+# (transitive ones included) with hashes. Regenerate it after changing this
+# file, from app/:
+#
+#   docker run --rm -v "$PWD":/w -w /w python:3.12-slim-trixie sh -c \
+#     'pip install -q pip-tools && pip-compile --generate-hashes --allow-unsafe \
+#      --strip-extras -o requirements.txt requirements.in'
+
+# ── Core ─────────────────────────────────────────────────────────────────────
+Django>=5.2.17,<5.3       # 5.2 LTS, supported until April 2028
+django-ninja>=1.3
+psycopg[binary]>=3.2
+django-environ>=0.11
+gunicorn>=23.0
+whitenoise>=6.8
+
+# ── Async work (pdns sync, NetBox sync, imports, DNSSEC jobs) ────────────────
+celery[redis]>=5.4
+redis>=5.2
+django-celery-beat>=2.7
+
+# ── DNS ──────────────────────────────────────────────────────────────────────
+dnspython>=2.7            # zone-file parsing, record validation, live lookups
+idna>=3.7                 # internationalised zone names
+requests>=2.32            # pdns HTTP API + NetBox API client
+
+# ── Authentication backends (all optional at runtime, see AUTH_PROVIDERS) ────
+pyotp>=2.9                # local accounts: TOTP second factor
+qrcode>=8.0               # TOTP enrolment QR
+Authlib>=1.4              # OIDC (Entra ID, Keycloak, generic)
+django-auth-ldap>=5.1     # LDAP / Active Directory
+python3-saml>=1.16        # SAML 2.0
+
+# ── TLS ──────────────────────────────────────────────────────────────────────
+acme>=3.0                 # the ACME protocol client certbot is built on
+josepy>=1.14              # JWS/JWK handling for ACME account keys
+
+# ── Misc ─────────────────────────────────────────────────────────────────────
+Pillow>=11.0              # theme logo processing
+netaddr>=1.3              # address/prefix maths for the PTR editor

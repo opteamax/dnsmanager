@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Sign in" %} — {{ product_name }}{% endblock %}
+{% block chrome %}{% endblock %}
+{% block content %}
+<div class="login-shell">
+  <div class="login-card">
+    <span class="wordmark">
+      {% if branding.logo_light %}<img src="{{ branding.logo_light.url }}" alt="{{ product_name }}" style="margin: 0 auto;">
+      {% else %}{{ product_name }}{% endif %}
+    </span>
+
+    {% if messages %}
+      <div class="messages">
+        {% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}
+      </div>
+    {% endif %}
+
+    {% if sso_providers %}
+      <div class="provider-list">
+        {% for provider in sso_providers %}
+          {% if provider.configured %}
+            <a class="btn" href="{{ provider.login_url }}{{ sso_query }}">{{ provider.display_name }}</a>
+          {% else %}
+            <span class="btn" style="opacity:.4">{{ provider.display_name }}</span>
+            <span class="small muted">{{ provider.problem }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if password_providers %}<div class="divider">{% translate "or" %}</div>{% endif %}
+    {% endif %}
+
+    {% if password_providers %}
+    <div class="card">
+      <form method="post">
+        {% csrf_token %}
+        {% include "ui/partials/field.html" with field=form.username %}
+        {% include "ui/partials/field.html" with field=form.password %}
+        <button class="btn" type="submit" style="width:100%">{% translate "Sign in" %}</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

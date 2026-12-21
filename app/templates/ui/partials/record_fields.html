@@ -1,0 +1,25 @@
+{% load i18n %}
+{% if record_type.description %}<p class="muted small">{{ record_type.description }}</p>{% endif %}
+{% if record_type.example %}<p class="small mono muted">{% translate "Example" %}: {{ record_type.example }}</p>{% endif %}
+{% for field, spec in form.field_specs %}
+  {% include "ui/partials/field.html" with field=field spec=spec %}
+{% endfor %}
+{% if record_type.rfc %}<p class="small muted">{{ record_type.rfc }}</p>{% endif %}
+
+{% if swap_info %}
+{% comment %} Swapped out of band: the explanation beside the form belongs to the chosen
+   type, and leaving the previous type's text next to the new fields is worse
+   than not having it at all. {% endcomment %}
+<div class="card subtle" id="type-info" hx-swap-oob="true">
+  <h2>{{ record_type.label }}</h2>
+  <p>{{ record_type.description|default:record_type.summary }}</p>
+  {% if record_type.example %}
+    <h3>{% translate "Example" %}</h3>
+    <p class="mono small">{{ record_type.example }}</p>
+  {% endif %}
+  {% if record_type.rfc %}<p class="small muted">{{ record_type.rfc }}</p>{% endif %}
+  {% if record_type.requires_opt_in %}
+    <div class="message warning small">{% translate "This record type runs code inside the nameserver on every query. Use it only where you know what the expression does." %}</div>
+  {% endif %}
+</div>
+{% endif %}

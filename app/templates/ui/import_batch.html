@@ -1,0 +1,115 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Import archive" %} — {{ product_name }}{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Import archive" %}</h1>
+    <p class="muted small">
+      {{ batch.source_filename|default:"upload" }} · {{ batch.get_state_display }}
+      {% if batch.replace_existing %} · <span class="badge warn">{% translate "replaces existing zone data" %}</span>{% endif %}
+    </p>
+  </div>
+</div>
+
+{% if batch.error %}<div class="message error">{{ batch.error }}</div>{% endif %}
+{% if running %}
+<div class="message info" role="status">
+  {% blocktranslate with done=progress.done total=progress.total %}Importing: {{ done }} of {{ total }} zones done.{% endblocktranslate %}
+  {% if progress.current %}<span class="mono">{{ progress.current }}</span>{% endif %}
+  {% translate "This page updates itself; you can also leave it and come back." %}
+</div>
+{% elif batch.is_stalled %}
+<div class="message warning">{% translate "This import was interrupted. Import again to carry on with the zones that are left." %}</div>
+{% endif %}
+
+<div class="grid stats">
+  <div class="card stat"><div class="value">{{ totals.zones }}</div><div class="label">{% translate "zones in the archive" %}</div></div>
+  <div class="card stat"><div class="value">{{ totals.create }}</div><div class="label">{% translate "will be created" %}</div></div>
+  <div class="card stat"><div class="value">{{ totals.records }}</div><div class="label">{% translate "record sets" %}</div></div>
+  <div class="card stat"><div class="value">{{ totals.failed }}</div><div class="label">{% translate "files that failed to parse" %}</div></div>
+</div>
+
+<form method="post" id="batch-form" action="{% url 'ui:import_batch_select' batch.pk %}">
+  {% csrf_token %}
+  <div class="table-wrap card">
+    <table>
+      <thead>
+        <tr>
+          <th>{% translate "Include" %}</th>
+          <th>{% translate "Zone" %}</th>
+          <th>{% translate "Source file" %}</th>
+          <th>{% translate "New" %}</th>
+          <th>{% translate "Changed" %}</th>
+          <th>{% translate "Deleted" %}</th>
+          <th>{% translate "State" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in imports %}
+        <tr>
+          <td>
+            {% if record.state == "parsed" %}
+              <input type="checkbox" name="selected" value="{{ record.pk }}" {% if record.selected %}checked{% endif %}>
+            {% endif %}
+          </td>
+          <td class="mono">
+            <a href="{% url 'ui:import_review' record.pk %}">{{ record.zone_name }}</a>
+            {% if record.create_zone %}<span class="badge muted">{% translate "new zone" %}</span>{% endif %}
+          </td>
+          <td class="small muted">{{ record.source_filename }}</td>
+          <td class="diff-add">{{ record.diff.added|length|default:"0" }}</td>
+          <td>{{ record.diff.changed|length|default:"0" }}</td>
+          <td class="diff-remove">{{ record.diff.removed|length|default:"0" }}</td>
+          <td class="small">
+            {{ record.get_state_display }}
+            {% if record.error %}<div class="muted">{{ record.error|truncatechars:120 }}</div>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="empty">{% translate "No zone files were found in this upload." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if batch.can_apply and not batch.is_stalled %}
+    <div class="row" style="margin-top: var(--space-4);">
+      <button class="btn secondary" type="submit">{% translate "Save selection" %}</button>
+    </div>
+  {% endif %}
+</form>
+
+{% if batch.skipped %}
+<div class="card subtle">
+  <h2>{% translate "Skipped files" %}</h2>
+  <p class="muted small">{% translate "Files in the archive that are not zone data, or could not be attributed to a zone." %}</p>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        {% for item in batch.skipped %}
+        <tr><td class="mono small">{{ item.file }}</td><td class="small muted">{{ item.reason }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if batch.can_apply %}
+<div class="card">
+  <h2>{% translate "Apply" %}</h2>
+  <p class="muted small">
+    {% if batch.replace_existing %}
+      {% translate "Each selected zone will be made to match its file exactly: records not in the file are deleted. The SOA of an existing zone is kept, so secondaries keep transferring." %}
+    {% else %}
+      {% translate "Each file is merged into its zone. Nothing is deleted." %}
+    {% endif %}
+  </p>
+  {# Part of the form above, so the ticks as they stand are what gets imported. #}
+  <button class="btn" type="submit" form="batch-form"
+          formaction="{% url 'ui:import_batch_apply' batch.pk %}"
+          data-confirm="{% translate "Import the zones that are ticked above now?" %}">{% translate "Import selected zones" %}</button>
+</div>
+{% endif %}
+{% endblock %}

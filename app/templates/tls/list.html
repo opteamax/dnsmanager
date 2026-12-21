@@ -1,0 +1,114 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Certificates" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Certificates" %}</h1>
+    <p class="muted small">{% translate "TLS for this installation: request from a certificate authority, drive acme.sh, or install one signed elsewhere." %}</p>
+  </div>
+  <div class="row">
+    <form method="post" action="{% url 'tls:redeploy' %}">{% csrf_token %}
+      <button class="btn secondary" type="submit">{% translate "Rewrite web server config" %}</button>
+    </form>
+    <a class="btn" href="{% url 'tls:create' %}">{% translate "New certificate" %}</a>
+  </div>
+</div>
+
+{% if attention %}
+<div class="message warning">
+  {% blocktranslate count c=attention|length %}{{ c }} certificate needs attention.{% plural %}{{ c }} certificates need attention.{% endblocktranslate %}
+</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Name" %}</th><th>{% translate "Domains" %}</th>
+        <th>{% translate "Source" %}</th><th>{% translate "Expires" %}</th>
+        <th>{% translate "State" %}</th><th class="right"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for certificate in certificates %}
+      <tr>
+        <td>
+          <a href="{% url 'tls:detail' certificate.pk %}">{{ certificate.name }}</a>
+          {% if certificate.is_default %}<span class="badge ok">{% translate "default" %}</span>{% endif %}
+        </td>
+        <td class="mono small">{{ certificate.domains|join:", "|truncatechars:60 }}</td>
+        <td class="small">{{ certificate.get_mode_display }}</td>
+        <td class="small">
+          {% if certificate.not_after %}{{ certificate.not_after|date:"Y-m-d" }}
+            <div class="muted">{% blocktranslate with days=certificate.days_remaining %}{{ days }} days{% endblocktranslate %}</div>
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if certificate.state == "active" %}<span class="badge ok">{{ certificate.get_state_display }}</span>
+          {% elif certificate.state == "expiring" %}<span class="badge warn">{{ certificate.get_state_display }}</span>
+          {% elif certificate.state == "expired" or certificate.state == "failed" %}<span class="badge danger">{{ certificate.get_state_display }}</span>
+          {% else %}<span class="badge muted">{{ certificate.get_state_display }}</span>{% endif %}
+        </td>
+        <td class="actions">
+          {% if certificate.is_automatic %}
+          <form method="post" action="{% url 'tls:issue' certificate.pk %}" style="display:inline">
+            {% csrf_token %}{% if certificate.has_certificate %}<input type="hidden" name="force" value="1">{% endif %}
+            <button class="btn small secondary" type="submit"{% if certificate.is_issuing %} disabled{% endif %}>{% if certificate.has_certificate %}{% translate "Renew now" %}{% else %}{% translate "Request certificate" %}{% endif %}</button>
+          </form>
+          {% endif %}
+          <a class="btn small secondary" href="{% url 'tls:detail' certificate.pk %}">{% translate "Open" %}</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="empty">
+        {% translate "No certificates yet — the interface is being served over plain HTTP." %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Certificate authority accounts" %}</h2>
+    <p class="muted small">{% translate "An ACME account is needed once, before the first automatic certificate." %}</p>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          {% for account in accounts %}
+          <tr>
+            <td>
+              <a href="{% url 'tls:account_edit' account.pk %}">{{ account.name }}</a>
+              <div class="small muted">{{ account.ca_label }} · {{ account.email }}</div>
+              {% if account.last_error %}<div class="small" style="color: var(--color-danger)">{{ account.last_error|truncatechars:120 }}</div>{% endif %}
+            </td>
+            <td class="actions">
+              {% if account.is_registered %}<span class="badge ok">{% translate "registered" %}</span>
+              {% else %}
+                <form method="post" action="{% url 'tls:account_register' account.pk %}">{% csrf_token %}
+                  <button class="btn small" type="submit">{% translate "Register" %}</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td class="muted">{% translate "No accounts yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <a class="btn secondary" href="{% url 'tls:account_create' %}" style="margin-top: var(--space-4);">{% translate "Add an account" %}</a>
+  </div>
+
+  <div class="card subtle">
+    <h2>{% translate "How this works" %}</h2>
+    <p class="small">{% blocktranslate %}Certificates and keys live under {{ tls_root }} on a volume shared with the web server. Keys are written 0600 and never leave this host — they are not in the database, the audit log or any download.{% endblocktranslate %}</p>
+    <p class="small">{% translate "When a certificate becomes usable, its server block is generated and nginx reloads by itself. Plain HTTP starts redirecting to HTTPS at the same moment — not before, so the page you are reading now cannot lock you out." %}</p>
+    <p class="small">
+      {% translate "Renewal runs daily." %}
+      {% if acme_sh_available %}{% translate "acme.sh is available in this image." %}
+      {% else %}<span class="badge muted">{% translate "acme.sh not present" %}</span>{% endif %}
+    </p>
+  </div>
+</div>
+{% endblock %}

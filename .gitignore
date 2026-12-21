@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+# Compiled translations; the image build makes them.
+*.mo
+*.egg-info/
+.venv/
+venv/
+.env
+# Adjustments of one installation, for example the published image.
+docker-compose.override.yml
+*.sqlite3
+/app/staticfiles/
+/app/mediafiles/
+/app/media_store/
+.coverage
+htmlcov/
+.ruff_cache/
+.pytest_cache/
+node_modules/
+
+# Dumps written by docker/upgrade-postgres.sh
+postgres-upgrade-*/

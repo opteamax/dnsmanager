@@ -1,0 +1,13 @@
+{% load i18n %}
+{% if page.has_other_pages %}
+  <div class="row between small" style="margin-top: var(--space-6);">
+    <span class="muted">
+      {% blocktranslate with start=page.start_index end=page.end_index total=page.paginator.count %}{{ start }}–{{ end }} of {{ total }}{% endblocktranslate %}
+    </span>
+    <span class="row">
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+      <span class="muted">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+    </span>
+  </div>
+{% endif %}

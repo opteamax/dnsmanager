@@ -1,0 +1,79 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Secondaries" %} — {{ zone.display_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Secondaries" %}</h1>
+    <p class="muted small">
+      <a href="{% url 'ui:zone_detail' zone.pk %}">{{ zone.display_name }}</a>
+      {% if zone.nameserver_set %} · {{ zone.nameserver_set.name }}{% endif %}
+      · {% translate "this primary's serial" %} <span class="mono">{{ serial }}</span>
+    </p>
+  </div>
+  {% if can_manage %}
+  <div class="row">
+    <form method="post">{% csrf_token %}
+      <button class="btn secondary" name="action" value="check">{% translate "Query the secondaries" %}</button>
+    </form>
+    <form method="post">{% csrf_token %}
+      <button class="btn" name="action" value="provision">{% translate "Prepare the secondaries" %}</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if not zone.nameserver_set %}
+<div class="message info">
+  {% translate "This zone has no nameserver set, so nothing is known about where it is served from." %}
+  <a href="{% url 'ui:zone_settings' zone.pk %}">{% translate "Choose one" %}</a>.
+</div>
+{% endif %}
+
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Nameserver" %}</th>
+        <th>{% translate "How zones get there" %}</th>
+        <th>{% translate "State" %}</th>
+        <th>{% translate "Serial" %}</th>
+        <th>{% translate "Last checked" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for state in states %}
+      <tr>
+        <td class="mono">{{ state.nameserver.hostname }}
+          {% if not state.nameserver.include_in_ns %}<span class="badge muted">{% translate "stealth" %}</span>{% endif %}
+        </td>
+        <td class="small">{{ state.nameserver.get_provisioning_display }}</td>
+        <td>
+          {% if state.state == "confirmed" %}<span class="badge ok">{{ state.get_state_display }}</span>
+          {% elif state.state == "failed" %}<span class="badge danger">{{ state.get_state_display }}</span>
+          {% elif state.state == "manual" or state.state == "leftover" %}<span class="badge warn">{{ state.get_state_display }}</span>
+          {% else %}<span class="badge muted">{{ state.get_state_display }}</span>{% endif %}
+          {% if state.message and can_manage %}<div class="small muted">{{ state.message }}</div>{% endif %}
+        </td>
+        <td class="mono small">
+          {{ state.serial|default:"—" }}
+          {% if state.is_behind %}
+            <div class="small" style="color: var(--color-warning)">{% translate "behind" %}</div>
+          {% endif %}
+        </td>
+        <td class="small muted">{{ state.checked_at|default:"—" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">
+        {% translate "Nothing recorded yet — prepare or query the secondaries to find out where this zone stands." %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card subtle">
+  <h2>{% translate "Why this page exists" %}</h2>
+  <p class="small">{% translate "A hidden primary serves nothing to the public: a zone is only really live once a secondary answers for it. This server's own view is always healthy, so the only honest check is to ask each secondary over DNS — which is what “Query the secondaries” does." %}</p>
+  <p class="small">{% translate "“Prepare the secondaries” re-runs whatever each one needs: creating the zone through its API, or recording that an autoprimary should have picked it up, or that somebody has to add it by hand." %}</p>
+</div>
+{% endblock %}

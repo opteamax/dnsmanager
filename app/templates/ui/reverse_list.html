@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% translate "Reverse DNS" %} — {{ product_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% translate "Reverse DNS" %}</h1>
+    <p class="muted small">{% translate "Set a PTR by address — the right zone is found for you, and the matching forward record is checked." %}</p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>{% translate "Set a PTR" %}</h2>
+    <form method="post" action="{% url 'ui:ptr_save' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% include "ui/partials/field.html" with field=form.address %}
+      {% include "ui/partials/field.html" with field=form.hostname %}
+      {% include "ui/partials/field.html" with field=form.ttl %}
+      <div class="field checkbox">{{ form.create_forward }}{{ form.create_forward.label_tag }}</div>
+      <div class="field checkbox">{{ form.force }}{{ form.force.label_tag }}</div>
+      <p class="help">{{ form.force.help_text }}</p>
+      <button class="btn" type="submit">{% translate "Set PTR" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% translate "Reverse zones" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% translate "Zone" %}</th><th>{% translate "Covers" %}</th><th>{% translate "Records" %}</th></tr></thead>
+        <tbody>
+          {% for row in zones %}
+          <tr>
+            <td><a href="{% url 'ui:reverse_zone' row.zone.pk %}">{{ row.zone.display_name }}</a></td>
+            <td class="mono">{{ row.covers }}</td>
+            <td>{{ row.zone.record_count }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% translate "No reverse zones are assigned to you." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

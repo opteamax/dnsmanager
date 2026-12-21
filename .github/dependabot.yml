@@ -1,0 +1,30 @@
+# Dependency updates as pull requests. Each one runs CI (ci.yml) before it can
+# be merged; merging to main builds, scans and publishes a new image.
+version: 2
+updates:
+  # app/requirements.in → app/requirements.txt (pip-compile, hashed).
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base image in the Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  # PostgreSQL, PowerDNS, Valkey and nginx in docker-compose.yml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
