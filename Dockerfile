@@ -1,5 +1,5 @@
 # ── Build stage: compile wheels once so the runtime image stays slim ─────────
-FROM python:3.12-slim-trixie AS build
+FROM python:3.15-slim-trixie AS build
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
@@ -28,7 +28,7 @@ RUN python -m venv /venv \
     && /venv/bin/python -c "import lxml.etree, xmlsec, onelogin.saml2.auth, kombu.transport.redis, ldap, django_auth_ldap.backend, authlib.integrations.django_client, acme.client"
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
